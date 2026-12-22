@@ -1,6 +1,6 @@
 # AIDLC
 
-Hệ thống AIDLC: người dùng nhập ý định, agent soạn tài liệu yêu cầu/thiết kế, chia task và viết code; con người duyệt ở hai điểm (tài liệu, Pull Request). Kiến trúc: `requirement/De-xuat-he-thong-AIDLC.md`. Kế hoạch: `docs/plan.md`. Quyết định: `docs/decisions.md`.
+Hệ thống AIDLC: người dùng nhập ý định, agent soạn tài liệu yêu cầu/thiết kế, chia task và viết code; con người duyệt ở hai điểm (tài liệu, Pull Request). Kiến trúc: `requirement/De-xuat-he-thong-AIDLC.md`. Kế hoạch: `docs/plan.md` (tiến độ), `docs/implementation-plan.md` (plan chi tiết đã duyệt). Quyết định: `docs/decisions.md`.
 
 > Đang implement theo mốc. README đầy đủ (cấu hình kết nối thật, chỗ thay `StubAgentRunner`) hoàn thiện ở M9.
 

@@ -1,6 +1,6 @@
 # Kế hoạch implement AIDLC
 
-Nguồn: `Prompt-implement-AIDLC.md`, `requirement/De-xuat-he-thong-AIDLC.md`, `requirement/Tài liệu AIDLC - Phase 0 đến Phase 2.md`, `requirement/Tai-lieu-AIDLC-BDD-Flow.md`. Các điểm lệch giữa các nguồn và cách chọn: xem [decisions.md](decisions.md).
+Nguồn: `Prompt-implement-AIDLC.md`, `requirement/De-xuat-he-thong-AIDLC.md`, `requirement/Tài liệu AIDLC - Phase 0 đến Phase 2.md`, `requirement/Tai-lieu-AIDLC-BDD-Flow.md`. Các điểm lệch giữa các nguồn và cách chọn: xem [decisions.md](decisions.md). Plan chi tiết đã duyệt (stage graph, luồng Construction, nội dung từng mốc): [implementation-plan.md](implementation-plan.md).
 
 ## Mapping thành phần trong tài liệu → module/package
 
