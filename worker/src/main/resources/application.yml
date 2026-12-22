@@ -1,0 +1,12 @@
+server:
+  port: ${WORKER_PORT:8082}
+
+spring:
+  application:
+    name: aidlc-worker
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

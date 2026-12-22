@@ -1,0 +1,208 @@
+name: aidlc
+
+# Chạy từ thư mục gốc repo:
+#   docker compose -f infra/docker-compose.yml up -d --build
+# Chỉ hạ tầng (khi chạy app bằng gradle trên máy):
+#   docker compose -f infra/docker-compose.yml up -d postgres temporal temporal-ui rabbitmq redis s3 vault
+
+x-app-build: &app-build
+  context: ..
+  dockerfile: infra/docker/Dockerfile
+
+x-app-health: &app-health
+  interval: 10s
+  timeout: 5s
+  retries: 30
+  start_period: 30s
+
+services:
+  # ---------- Infrastructure ----------
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: aidlc
+      POSTGRES_USER: aidlc
+      POSTGRES_PASSWORD: aidlc
+    ports: ["5432:5432"]
+    volumes:
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aidlc -d aidlc"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Temporal có database riêng, tách khỏi backend database.
+  temporal-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: temporal
+    volumes:
+      - temporal-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U temporal"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  temporal:
+    image: temporalio/auto-setup:1.25.2
+    depends_on:
+      temporal-postgres:
+        condition: service_healthy
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: temporal
+      POSTGRES_SEEDS: temporal-postgres
+    ports: ["7233:7233"]
+    healthcheck:
+      test: ["CMD-SHELL", "tctl --address temporal:7233 cluster health | grep -q SERVING"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  temporal-ui:
+    image: temporalio/ui:2.32.0
+    depends_on: [temporal]
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_CORS_ORIGINS: http://localhost:3000
+    ports: ["8233:8080"]
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: aidlc
+      RABBITMQ_DEFAULT_PASS: aidlc
+    ports: ["5672:5672", "15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Object storage có S3 API. Image MinIO không còn trên Docker Hub/quay.io công khai
+  # nên local dùng SeaweedFS (S3-compatible); code dùng AWS SDK S3 nên đổi sang MinIO chỉ cần đổi endpoint.
+  # Bucket do app tạo khi khởi động (ObjectStore.ensureBuckets).
+  s3:
+    image: chrislusf/seaweedfs:3.80
+    command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    ports: ["8333:8333"]
+    volumes:
+      - ./seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+      - s3-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/status || wget -q -S -O /dev/null http://127.0.0.1:8333/ 2>&1 | grep -q 'HTTP/'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Vault ở chế độ dev (in-memory, KV v2 mount sẵn tại secret/). Không dùng cho production.
+  vault:
+    image: hashicorp/vault:1.18
+    cap_add: [IPC_LOCK]
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: aidlc-dev-root
+      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+    ports: ["8200:8200"]
+    healthcheck:
+      test: ["CMD", "vault", "status", "-address=http://127.0.0.1:8200"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # ---------- Applications ----------
+  backend:
+    build:
+      <<: *app-build
+      args: { MODULE: backend }
+    image: aidlc/backend:dev
+    depends_on:
+      postgres: { condition: service_healthy }
+      temporal: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      vault: { condition: service_healthy }
+      s3: { condition: service_healthy }
+    environment:
+      BACKEND_PORT: 8081
+      DB_URL: jdbc:postgresql://postgres:5432/aidlc
+      DB_USER: aidlc
+      DB_PASSWORD: aidlc
+      TEMPORAL_ADDRESS: temporal:7233
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: aidlc
+      RABBITMQ_PASSWORD: aidlc
+      REDIS_HOST: redis
+      VAULT_URI: http://vault:8200
+      VAULT_TOKEN: aidlc-dev-root
+      S3_ENDPOINT: http://s3:8333
+      S3_ACCESS_KEY: aidlc
+      S3_SECRET_KEY: aidlc-secret
+    ports: ["8081:8081"]
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8081/actuator/health"]
+      <<: *app-health
+
+  worker:
+    build:
+      <<: *app-build
+      args: { MODULE: worker }
+    image: aidlc/worker:dev
+    depends_on:
+      temporal: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      vault: { condition: service_healthy }
+      s3: { condition: service_healthy }
+    environment:
+      WORKER_PORT: 8082
+      TEMPORAL_ADDRESS: temporal:7233
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: aidlc
+      RABBITMQ_PASSWORD: aidlc
+      VAULT_URI: http://vault:8200
+      VAULT_TOKEN: aidlc-dev-root
+      S3_ENDPOINT: http://s3:8333
+      S3_ACCESS_KEY: aidlc
+      S3_SECRET_KEY: aidlc-secret
+      AIDLC_INTEGRATIONS_MODE: fake
+    ports: ["8082:8082"]
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8082/actuator/health"]
+      <<: *app-health
+
+  gateway:
+    build:
+      <<: *app-build
+      args: { MODULE: gateway }
+    image: aidlc/gateway:dev
+    depends_on:
+      backend: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      GATEWAY_PORT: 8080
+      BACKEND_URL: http://backend:8081
+      REDIS_HOST: redis
+    ports: ["8080:8080"]
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8080/actuator/health"]
+      <<: *app-health
+
+volumes:
+  postgres-data:
+  temporal-postgres-data:
+  s3-data:

@@ -1,0 +1,10 @@
+**/build
+**/.gradle
+.gradle
+.idea
+.vscode
+requirement
+docs
+infra/data
+*.md
+!skills/**/*.md

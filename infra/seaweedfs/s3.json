@@ -1,0 +1,11 @@
+{
+  "identities": [
+    {
+      "name": "aidlc",
+      "credentials": [
+        { "accessKey": "aidlc", "secretKey": "aidlc-secret" }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

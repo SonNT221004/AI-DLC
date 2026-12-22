@@ -1,0 +1,12 @@
+server:
+  port: ${BACKEND_PORT:8081}
+
+spring:
+  application:
+    name: aidlc-backend
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

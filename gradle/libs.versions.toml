@@ -1,0 +1,15 @@
+[versions]
+spring-boot = "3.4.1"
+spring-dependency-management = "1.1.7"
+spring-cloud = "2024.0.0"
+spring-modulith = "1.3.1"
+temporal = "1.27.0"
+
+[libraries]
+spring-cloud-bom = { module = "org.springframework.cloud:spring-cloud-dependencies", version.ref = "spring-cloud" }
+spring-modulith-bom = { module = "org.springframework.modulith:spring-modulith-bom", version.ref = "spring-modulith" }
+temporal-bom = { module = "io.temporal:temporal-bom", version.ref = "temporal" }
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
+spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "spring-dependency-management" }
