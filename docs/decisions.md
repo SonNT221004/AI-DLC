@@ -29,6 +29,19 @@ Các nguồn: prompt (`Prompt-implement-AIDLC.md`), đề xuất kiến trúc (`
 - **D12. Giữ 2 điểm con người duyệt** theo đề xuất kiến trúc. Tài liệu Phase 0–2 có cổng duyệt cuối mỗi stage Ideation và trước khi sinh unit ở 2.7; các cổng này do reviewer agent (product-lead, arch-reviewer) đảm nhận, không dừng workflow chờ người.
 - **D13. Ánh xạ tên file input ở tài liệu BDD** sang output của pha trước: `user-stories.md` → `stories.md`, `ui-wireframes.md` → `wireframes.md`/`mockups.md`, `execution-plan.md` → `unit-of-work-dependency.md`. Khai báo alias trong `stage-graph.json`.
 
+## Contracts (M1)
+
+- **C1. Tên workflow type cố định `AidlcJob`**, task queue `aidlc-jobs`; không phụ thuộc tên class implementation, đổi tên class không làm hỏng job đang chạy.
+- **C2. `eventId` tất định** (`jobId:routingKey:sequence`), để activity publish retry không sinh event mới; consumer dedupe theo id này (AMQP `message-id`).
+- **C3. Signal duyệt mang `documentRevision`**: workflow bỏ qua lệnh duyệt nhắm vào bản tài liệu cũ (người duyệt bấm duyệt trong lúc agent đang sửa theo góp ý khác).
+- **C4. `ReviewResult` có `deliveryId`** (id delivery của GitHub webhook) để workflow bỏ qua signal trùng khi GitHub giao lại webhook.
+- **C5. Góp ý tài liệu nhắm bước cụ thể** (`targetSteps`); rỗng = chạy lại mọi bước agent. Bước phía sau được tính tự động theo quan hệ file input/output trong stage graph (`StageGraphs.downstreamOf`).
+- **C6. "Lỗi nghiêm trọng" ở Cổng G = severity HIGH hoặc CRITICAL.** Tài liệu chỉ nói "0 lỗi security/phân quyền mức nghiêm trọng".
+- **C7. Ngưỡng mặc định khi 3.2 không ghi rõ:** coverage dòng 80%, nhánh 70%; bộ test bắt buộc `bdd, unit-be, unit-fe, integration, regression, authz`; công cụ bảo mật `sast, sca, bdd-security`.
+- **C8. Thời gian chờ duyệt mặc định:** nhắc lại mỗi 24 giờ, hết hạn sau 14 ngày → FAILED + `job.failed`. Cấu hình theo job.
+- **C9. Bước CODE do orchestrator** (LOCK, GATE, FIX) cũng nằm trong stage graph với `kind: CODE`, nên thứ tự Construction đều khai báo bằng dữ liệu (`after`).
+- **C10. Thêm kiểu tương tác `PIPELINE` (2.1) và `SUPPORT` (Construction: agent hỗ trợ tự viết phần đầu ra của vai mình)** bên cạnh 4 kiểu trong tài liệu.
+
 ## Hạ tầng (M0)
 
 - **I1. Temporal có PostgreSQL riêng** (`temporal-postgres`), tách khỏi backend database, đúng với "Temporal có database riêng" trong tài liệu. Dùng image `temporalio/auto-setup` cho local.

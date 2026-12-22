@@ -26,8 +26,8 @@ Mỗi mốc: `./gradlew build` xanh, dừng lại để người dùng verify, c
 
 | Mốc | Nội dung | Trạng thái |
 |---|---|---|
-| M0 | Gradle multi-project, app khung (gateway/backend/worker), docker-compose hạ tầng, docs | xong, chờ verify |
-| M1 | `libs/contracts`: event, workflow interface (signal/query), stage graph, report types | |
+| M0 | Gradle multi-project, app khung (gateway/backend/worker), docker-compose hạ tầng, docs | xong |
+| M1 | `libs/contracts`: event, workflow interface (signal/query), stage graph, report types | xong, chờ verify |
 | M2 | Backend 4 module (Spring Modulith + Flyway/JPA), JWT, OAuth, webhook, SSE, test ranh giới | |
 | M3 | `libs/integrations`: Confluence/Jira/GitHub thật + fake | |
 | M4 | Temporal: Requirement Gathering 0.1–2.8 + chờ duyệt tài liệu | |
