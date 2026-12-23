@@ -12,6 +12,8 @@ aidlc:
     skills-directory: ${AIDLC_SKILLS_DIR:}
     work-directory: ${AIDLC_WORK_DIR:${java.io.tmpdir}/aidlc-work}
     stub-unit-count: ${AIDLC_STUB_UNIT_COUNT:2}
+    # JSON, ví dụ [{"step":"3.6","revision":0,"category":"CODE","unit":"unit-1"}]: lượt đầu của 3.6 báo lỗi code ở unit-1.
+    stub-failure-plan: ${AIDLC_STUB_FAILURE_PLAN:}
     temporal:
       address: ${TEMPORAL_ADDRESS:localhost:7233}
       namespace: ${TEMPORAL_NAMESPACE:default}

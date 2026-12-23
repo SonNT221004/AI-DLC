@@ -28,6 +28,10 @@ class JobHistoryEntry {
 
     private String detail;
 
+    /** Thứ tự ghi (DB sinh). */
+    @Column(insertable = false, updatable = false)
+    private Long seq;
+
     @Column(name = "dedupe_key", unique = true)
     private String dedupeKey;
 

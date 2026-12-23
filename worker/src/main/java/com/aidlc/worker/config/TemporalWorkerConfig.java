@@ -6,7 +6,9 @@ import com.aidlc.worker.activity.EventActivities;
 import com.aidlc.worker.activity.LoggingEventActivities;
 import com.aidlc.worker.activity.OrchestratorActivities;
 import com.aidlc.worker.activity.PublishActivities;
+import com.aidlc.worker.construction.ConstructionActivities;
 import com.aidlc.worker.workflow.AidlcJobWorkflowImpl;
+import com.aidlc.worker.workflow.UnitPipelineWorkflowImpl;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowClientOptions;
 import io.temporal.serviceclient.WorkflowServiceStubs;
@@ -39,9 +41,9 @@ public class TemporalWorkerConfig {
 
     /** Đăng ký mọi workflow/activity của AIDLC lên một worker. Dùng chung cho app và test. */
     public static void register(Worker worker, OrchestratorActivities orchestrator, AgentActivities agents,
-            PublishActivities publisher, EventActivities events) {
-        worker.registerWorkflowImplementationTypes(AidlcJobWorkflowImpl.class);
-        worker.registerActivitiesImplementations(orchestrator, agents, publisher, events);
+            PublishActivities publisher, EventActivities events, ConstructionActivities construction) {
+        worker.registerWorkflowImplementationTypes(AidlcJobWorkflowImpl.class, UnitPipelineWorkflowImpl.class);
+        worker.registerActivitiesImplementations(orchestrator, agents, publisher, events, construction);
     }
 
     @Configuration
@@ -65,9 +67,9 @@ public class TemporalWorkerConfig {
 
         @Bean(destroyMethod = "shutdown")
         WorkerFactory workerFactory(WorkflowClient client, OrchestratorActivities orchestrator, AgentActivities agents,
-                PublishActivities publisher, EventActivities events) {
+                PublishActivities publisher, EventActivities events, ConstructionActivities construction) {
             WorkerFactory factory = WorkerFactory.newInstance(client);
-            register(factory.newWorker(AidlcJobWorkflow.TASK_QUEUE), orchestrator, agents, publisher, events);
+            register(factory.newWorker(AidlcJobWorkflow.TASK_QUEUE), orchestrator, agents, publisher, events, construction);
             return factory;
         }
 

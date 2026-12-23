@@ -24,6 +24,10 @@ public final class Facts {
     /** Sau 2.7: số unit. */
     public static final String UNITS_COUNT = "units.count";
     public static final String FLAG_PREFIX = "flags.";
+    /** Construction 3.6: commit đầu branch job được build và kiểm tra (báo cáo phải gắn sha này). */
+    public static final String COMMIT_SHA = "commit.sha";
+    /** Construction 3.5a: số vòng code–test tối đa cho một hành vi ({@code JobSettings.maxCodeTestRounds}). */
+    public static final String MAX_CODE_TEST_ROUNDS = "settings.maxCodeTestRounds";
 
     /** Biến có từ đầu hoặc do bước sinh ra; điều kiện chỉ được dùng các biến này (và {@code flags.<id>}). */
     public static final Set<String> KNOWN = Set.of(PROJECT_HAS_UI, PROJECT_MODIFY_EXISTING_ONLY, PROJECT_HAS_PUBLIC_API,

@@ -1,6 +1,7 @@
 package com.aidlc.worker.config;
 
 import com.aidlc.agent.AgentRunner;
+import com.aidlc.agent.FailureInjection;
 import com.aidlc.agent.StubAgentRunner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,7 +23,9 @@ public class AgentRunnerConfig {
     @Bean
     @ConditionalOnMissingBean(AgentRunner.class)
     AgentRunner stubAgentRunner(WorkerProperties props) {
-        log.warn("AgentRunner: StubAgentRunner ({} unit(s)); no real agent runtime", props.stubUnitCount());
-        return new StubAgentRunner(props.stubUnitCount());
+        var plan = FailureInjection.parseList(props.stubFailurePlan());
+        log.warn("AgentRunner: StubAgentRunner ({} unit(s), {} injected failure(s)); no real agent runtime",
+                props.stubUnitCount(), plan.size());
+        return new StubAgentRunner(props.stubUnitCount(), plan);
     }
 }

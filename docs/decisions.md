@@ -204,3 +204,80 @@ Các nguồn: prompt (`Prompt-implement-AIDLC.md`), đề xuất kiến trúc (`
   - Sau khi duyệt, job ở `CONSTRUCTION` tới khi bị hủy, vì Construction làm ở M5. `reviewResult` và `resolveBlocked` lúc này bị bỏ qua.
   - 2.8 bị bỏ qua thì chưa có `phase-check-inception.md`. Tài liệu yêu cầu kiểm tra chạy sau 2.7; việc này để M5 làm cùng LOCK.
 - **D-M4.15. Sửa lỗi M3:** `GitWorkspace.checkout` báo "Ref main already exists" khi checkout chính nhánh mặc định (clone đã tạo branch local). Đã thêm test.
+
+## Workflow Construction (M5)
+
+- **D-M5.1. Mỗi unit một workflow con** `AidlcUnitPipeline`, id `<jobId>-<unitId>-r<lượt>` (mỗi lần chạy lại unit là một lượt mới):
+  - `ParentClosePolicy.TERMINATE`: job kết thúc thì workflow con dừng theo;
+  - hủy kiểu `TRY_CANCEL`: job hủy ngay, không chờ workflow con dọn xong;
+  - workflow con báo tiến độ bằng signal nội bộ `unitProgress` (thêm vào `AidlcJobWorkflow`, backend không dùng), nên `getStatus` thấy unit đang ở bước nào.
+- **D-M5.2. Lập lịch unit theo DAG của 2.7.** Unit chạy khi mọi unit nó phụ thuộc đã commit, tối đa `maxParallelUnits` cùng lúc. Khi chạy lại một phần (FIX, review), unit không nằm trong kế hoạch coi như đã xong.
+- **D-M5.3. Bước per-unit chạy theo `after` trong `construction.perUnit`** (fork/join bằng `Async`): 3.1 ‖ (3.2 → 3.3) → LOCK → 3.5a ‖ 3.5b → COMMIT. Chạy lại từ một bước = bước đó cùng các bước nằm sau nó theo `after`; bước khác giữ kết quả cũ.
+- **D-M5.4. 3.1 luôn chạy**, không có cờ, vì LOCK cần `.feature` và `baseline-check.json` (tài liệu BDD: "ngay cả khi tái sử dụng thiết kế cũ, vẫn bắt buộc có kịch bản .feature"). 3.2 và 3.3 tắt được bằng cờ `flags.3.2`, `flags.3.3`; tắt 3.2 thì 3.3 cũng không chạy.
+- **D-M5.5. Output dạng mẫu.** Stage graph cho phép mẫu (`backend/**`):
+  - output mẫu là tùy chọn, output thường là bắt buộc; ghi file không khớp khai báo là lỗi;
+  - `ScopeGuard`: 3.5b không được ghi `backend/`, `frontend/`;
+  - 3.5a và 3.5b nhận bản sao workspace lúc bắt đầu, nên không thấy file của nhau (workspace riêng).
+- **D-M5.6. LOCK** (`VersionLocker`, hàm thuần). Kiểm tra:
+  - 3.1 có `.feature` (ít nhất một Scenario), `domain-rules.md`, `api-contract.yaml` (YAML có `paths`), `baseline-check.json` với `runnerReady = true`;
+  - mỗi `AC-<n>` có scenario gắn tag `@AC-<n>`;
+  - mỗi endpoint mà AC, scenario hay mock tham chiếu có trong contract;
+  - `qa-thresholds.json` và `tech-stack.json` của 3.2 hợp lệ (cần `fe.framework` khi có UI).
+
+  Kết quả:
+  - đối chiếu không đạt → chạy lại bước gây lỗi (3.1 hoặc 3.2 → 3.3), lỗi đối chiếu làm góp ý; quá `maxFixAttemptsPerDefect` lần thì job FAILED (`LOCK_REJECTED`), không BLOCKED;
+  - nội dung file khóa giống bản trước → giữ phiên bản;
+  - khóa lên v2 → danh sách kết quả 3.5a/3.5b/3.6 cũ ghi vào audit là "stale", và chính các bước đó chạy lại.
+- **D-M5.7. 3.2 có thêm hai file máy đọc được** (ngoài các file `.md` theo tài liệu):
+  - `qa-thresholds.json` (dạng `QaThresholds`): Cổng G dùng ngưỡng chặt nhất của các unit; không unit nào chạy 3.2 → ngưỡng mặc định; dự án không có UI thì không bắt buộc `unit-fe`.
+  - `tech-stack.json` (`be.language`, `fe.framework`, ...): thành tech stack cho các bước sau và cho 3.6.
+- **D-M5.8. Commit.**
+  - Mỗi unit commit mọi file của nó (code và `aidlc-docs/construction/<unit>/`) lên `aidlc/<jobId>`.
+  - Hai unit push cùng lúc bị từ chối → activity clone lại và ghi lại, tối đa 5 lần.
+  - Báo cáo 3.6, `defect-triage.json` và `human-signoff.md` **không commit**: chúng nằm ở object store và Confluence. Nhờ vậy đầu PR = commit Cổng G đã kiểm tra = commit được gắn tag.
+- **D-M5.9. Báo cáo dùng tên trường camelCase** (`commitSha`) theo record trong `libs/contracts`, không dùng `commit_sha` như tài liệu. Schema ở M7 theo đúng tên này.
+- **D-M5.10. Cổng G** (`QualityGate`, hàm thuần). Đạt khi:
+  - ba báo cáo cùng sha bằng đầu branch;
+  - đã chạy đủ bộ test và công cụ bảo mật bắt buộc;
+  - coverage dòng và nhánh đạt ngưỡng;
+  - mọi scenario đạt và báo cáo QA không có lỗi;
+  - không có finding bảo mật mức HIGH hoặc CRITICAL.
+
+  Mỗi lý do không đạt sinh ít nhất một lỗi có category (khóa `gate:*`) để FIX định tuyến. Báo cáo thiếu hoặc hỏng là lỗi RUNNER.
+- **D-M5.11. FIX và BLOCKED** (`DefectTriager`, hàm thuần).
+  - Tuyến theo category (`DefectCategory.routes()`). Lỗi không gắn unit, hoặc gắn unit không tồn tại, áp cho mọi unit.
+  - Số lượt đếm theo khóa lỗi. Lượt thứ `maxFixAttemptsPerDefect + 1` của cùng một lỗi → BLOCKED: publish `job.blocked`, nhắc theo chu kỳ (event nhắc với `detail = blocked`), quá `approvalTimeout` thì FAILED (`BLOCKED_TIMEOUT`).
+  - Xử lý BLOCKED:
+    - `RETRY`: xóa bộ đếm của các lỗi bị BLOCKED rồi chạy lại theo tuyến đã phân loại;
+    - `REROUTE`: tuyến do người chọn, áp cho các unit có lỗi;
+    - `ABORT`: job FAILED và publish `job.failed`.
+  - `guidance` được chuyển cho agent làm góp ý.
+- **D-M5.12. Review PR.**
+  - Workflow chỉ nhận `reviewResult` khi đang `AWAITING_PR_REVIEW`; cùng `deliveryId` chỉ xử lý một lần. Review đến dồn sau review đầu tiên bị bỏ (chúng áp cho bản PR cũ).
+  - Yêu cầu sửa:
+    - `CODE` → 3.5a; `DESIGN` → 3.1 với LOCK mới;
+    - áp cho các unit trong `unitIds` (rỗng = mọi unit);
+    - rồi 3.6 → Cổng G → cập nhật cùng PR.
+  - Duyệt:
+    - ghi `human-signoff.md`;
+    - gắn tag `aidlc-approved-<jobId>` trên commit Cổng G đã kiểm tra;
+    - chuyển Jira sang Done;
+    - kết quả là COMPLETED.
+
+    Duyệt từ web app không merge PR: chỉ con người merge (D-M2.6).
+  - `ABANDON` → `NEEDS_NEW_CYCLE`. Không có event "job hoàn tất" vì contracts chưa có loại event này.
+- **D-M5.13. Jira:** task của unit chuyển sang In Progress khi unit bắt đầu; mọi task và epic chuyển sang Done khi PR được duyệt. Chuyển trạng thái là best-effort: Jira không có trạng thái đó thì chỉ ghi log, không làm hỏng job.
+- **D-M5.14. Bước code 2.8c `phase-check-inception`** chạy đúng khi 2.8 bị bỏ, vì điều kiện của nó là phủ định điều kiện của 2.8. Nó ghi `phase-check-inception.md`: bước nào đã chạy, output có đủ không. Khi góp ý tài liệu, bước code phía sau (2.8c) cũng chạy lại.
+- **D-M5.15. Confluence ở Construction:** sau Cổng G đạt và sau signoff, đẩy lại mọi file dưới `aidlc-docs/` (code không đẩy). File không phải markdown hiển thị trong khối code (`json`, `yaml`, `gherkin`).
+- **D-M5.16. `StubAgentRunner` sinh output Construction từ M5**, sớm hơn kế hoạch M7:
+  - output đủ để qua LOCK và Cổng G;
+  - đuôi file code theo tech stack;
+  - không có UI thì không sinh file frontend;
+  - `failurePlan` (`AIDLC_STUB_FAILURE_PLAN`, JSON) đưa lỗi cố ý vào báo cáo 3.6 theo lượt, để chạy được vòng FIX.
+
+  M7 còn: SKILL.md, schema, SandboxClient, LlmGatewayClient, McpToolRegistry. Gói build (`dist/`, Docker image) của 3.6 không được tạo vì stub không build code thật.
+- **D-M5.17. Sửa backend khi chạy thử M5:**
+  - GET job và đồng bộ định kỳ cùng ghi `document_version` → lỗi trùng khóa (HTTP 500). Giờ cả hai khóa dòng job (`SELECT … FOR UPDATE`) trước khi ghi.
+  - Lịch sử job sắp theo cột `seq` (migration `project/V2`) thay vì `at`, vì đồng hồ VM Docker Desktop/WSL2 có thể nhảy lùi.
+- **D-M5.18. History cũ không replay được.** Workflow M4 còn mở trên Temporal (nếu có) không replay được với code mới, vì đã thêm bước 2.8c và có lệnh mới sau khi duyệt. Đây là môi trường dev: hủy job cũ hoặc xóa volume Temporal. Khi có job thật thì đổi workflow phải dùng `Workflow.getVersion`.
+- **D-M5.19. Test workflow không dùng `getResult()` không giới hạn.** Trên server test time-skipping, long-poll đôi khi bỏ lỡ event hoàn tất và chờ mãi, dù workflow đã xong. Lỗi này làm build treo 23 phút. Giờ test gọi `WorkflowTestHarness.result(wf)`: chờ từng khoảng 10 giây, mỗi lần đọc lại history, tối đa 120 giây.

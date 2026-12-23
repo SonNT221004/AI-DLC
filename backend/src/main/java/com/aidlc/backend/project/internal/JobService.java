@@ -15,6 +15,9 @@ import com.aidlc.contracts.workflow.signal.CancelRequest;
 import com.aidlc.contracts.workflow.signal.DocumentChangeRequest;
 import com.aidlc.contracts.workflow.signal.ResolveBlocked;
 import com.aidlc.contracts.workflow.signal.ReviewResult;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -41,6 +44,9 @@ class JobService {
     private final UserOrgApi userOrg;
     private final ConnectionApi connections;
     private final Clock clock;
+
+    @PersistenceContext
+    private EntityManager em;
 
     JobService(ProjectService projects, JobRepository jobs, JobHistoryRepository history,
             DocumentVersionRepository documents, JobRecorder recorder, JobWorkflowGateway workflows,
@@ -112,7 +118,11 @@ class JobService {
         if (job.isActive()) {
             live = workflows.queryStatus(jobId.toString()).orElse(null);
             if (live != null) {
-                recorder.apply(job, live);
+                // Khóa dòng job: GET song song và đồng bộ định kỳ không cùng ghi một phiên bản tài liệu.
+                em.refresh(job, LockModeType.PESSIMISTIC_WRITE);
+                if (job.isActive()) {
+                    recorder.apply(job, live);
+                }
             }
         }
         return recorder.view(job, live);

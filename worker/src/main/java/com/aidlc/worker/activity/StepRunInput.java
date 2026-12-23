@@ -20,6 +20,7 @@ import java.util.Map;
  * @param techStack  tech stack code sản phẩm (sau 0.2)
  * @param feedback   góp ý cần xử lý ở lượt này
  * @param revision   lần chạy thứ mấy của bước (0 = lần đầu)
+ * @param inputAliases tên file đầu vào trong tài liệu → file thực tế ({@code StageGraph.inputAliases})
  */
 public record StepRunInput(
         JobInput job,
@@ -29,7 +30,8 @@ public record StepRunInput(
         Map<String, Object> facts,
         Map<String, String> techStack,
         List<String> feedback,
-        int revision) {
+        int revision,
+        Map<String, String> inputAliases) {
 
     public StepRunInput {
         notNull(job, "job");
@@ -38,5 +40,6 @@ public record StepRunInput(
         facts = orEmpty(facts);
         techStack = orEmpty(techStack);
         feedback = orEmpty(feedback);
+        inputAliases = orEmpty(inputAliases);
     }
 }

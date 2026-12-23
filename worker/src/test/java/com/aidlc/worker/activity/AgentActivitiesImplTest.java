@@ -26,7 +26,7 @@ class AgentActivitiesImplTest {
             null, List.of("a/in.md"), List.of("a/unit-of-work.md", "a/unit-of-work-dependency.json"), null, null, true, "s");
 
     StepRunInput input(Map<String, com.aidlc.contracts.workflow.ArtifactRef> ws) {
-        return new StepRunInput(job, step, null, ws, Map.of(), Map.of(), List.of(), 0);
+        return new StepRunInput(job, step, null, ws, Map.of(), Map.of(), List.of(), 0, Map.of());
     }
 
     @Test

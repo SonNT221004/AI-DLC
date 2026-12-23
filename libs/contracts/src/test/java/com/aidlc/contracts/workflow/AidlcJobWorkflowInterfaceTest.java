@@ -26,6 +26,7 @@ class AidlcJobWorkflowInterfaceTest {
                 "cancel", WorkflowMethodType.SIGNAL,
                 "reviewResult", WorkflowMethodType.SIGNAL,
                 "resolveBlocked", WorkflowMethodType.SIGNAL,
+                "unitProgress", WorkflowMethodType.SIGNAL,
                 "getStatus", WorkflowMethodType.QUERY));
     }
 }

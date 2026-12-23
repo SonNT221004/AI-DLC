@@ -1,6 +1,11 @@
 {
   "version": 1,
-  "inputAliases": {},
+  "inputAliases": {
+    "inception/plans/execution-plan.md": "aidlc-docs/inception/unit-of-work-dependency.md",
+    "inception/plans/unit-of-work.md": "aidlc-docs/inception/unit-of-work.md",
+    "inception/requirements/user-stories.md": "aidlc-docs/inception/stories.md",
+    "inception/requirements/ui-wireframes.md": "aidlc-docs/inception/mockups.md"
+  },
   "requirementGathering": [
     {
       "id": "0.1", "slug": "workspace-scaffold", "name": "Workspace Scaffold",
@@ -205,10 +210,182 @@
       "after": ["2.7"],
       "condition": {"!": {"and": [{"==": [{"var": "units.count"}, 1]}, {"!": {"var": "project.hasPublicApi"}}]}},
       "skill": "steps/2.8-contract-design/SKILL.md"
+    },
+    {
+      "id": "2.8c", "slug": "phase-check-inception", "name": "Phase Check Inception (khi bỏ 2.8)",
+      "kind": "CODE", "lead": "orchestrator",
+      "inputs": ["aidlc-docs/inception/unit-of-work.md", "aidlc-docs/inception/requirements.md"],
+      "outputs": ["aidlc-docs/inception/phase-check-inception.md"],
+      "after": ["2.8"],
+      "condition": {"and": [{"==": [{"var": "units.count"}, 1]}, {"!": {"var": "project.hasPublicApi"}}]}
     }
   ],
   "construction": {
-    "perUnit": [],
-    "once": []
+    "perUnit": [
+      {
+        "id": "3.1", "slug": "bdd-design", "name": "Thiết kế & Kịch bản BDD",
+        "kind": "AGENT", "scope": "PER_UNIT", "lead": "architect",
+        "participants": [
+          {"role": "developer", "interaction": "SUPPORT", "purpose": "khả thi BE/FE, mock, test runner"},
+          {"role": "quality", "interaction": "SUPPORT", "purpose": "rà soát AC, Gherkin, step definitions"}
+        ],
+        "inputs": [
+          "inception/plans/execution-plan.md", "inception/plans/unit-of-work.md",
+          "inception/requirements/user-stories.md", "inception/requirements/ui-wireframes.md",
+          "aidlc-docs/inception/contract-summary.md",
+          "aidlc-docs/construction/build-and-test/defect-triage.json"
+        ],
+        "outputs": [
+          "aidlc-docs/construction/<unit-id>/functional-design/domain-rules.md",
+          "aidlc-docs/construction/<unit-id>/functional-design/api-contract.yaml",
+          "aidlc-docs/construction/<unit-id>/functional-design/ui-contract.md",
+          "aidlc-docs/construction/<unit-id>/functional-design/mock-fixtures.json",
+          "aidlc-docs/construction/<unit-id>/functional-design/test-runner-setup.md",
+          "aidlc-docs/construction/<unit-id>/functional-design/baseline-check.json",
+          "tests/bdd/features/<unit-id>.feature",
+          "tests/bdd/step_bindings/<unit-id>/**"
+        ],
+        "after": [],
+        "skill": "steps/3.1-bdd-design/SKILL.md"
+      },
+      {
+        "id": "3.2", "slug": "nfr-requirements", "name": "Yêu cầu Phi chức năng (NFR)",
+        "kind": "AGENT", "scope": "PER_UNIT", "lead": "architect",
+        "participants": [
+          {"role": "devsecops", "interaction": "SUPPORT", "purpose": "luật bảo mật, phân quyền"},
+          {"role": "quality", "interaction": "SUPPORT", "purpose": "ngưỡng coverage, SLA"}
+        ],
+        "inputs": ["inception/plans/unit-of-work.md", "inception/requirements/user-stories.md"],
+        "outputs": [
+          "aidlc-docs/construction/<unit-id>/nfr-requirements/security-rules.md",
+          "aidlc-docs/construction/<unit-id>/nfr-requirements/qa-thresholds.md",
+          "aidlc-docs/construction/<unit-id>/nfr-requirements/qa-thresholds.json",
+          "aidlc-docs/construction/<unit-id>/nfr-requirements/nfr-requirements.md",
+          "aidlc-docs/construction/<unit-id>/nfr-requirements/tech-stack-decisions.md",
+          "aidlc-docs/construction/<unit-id>/nfr-requirements/tech-stack.json"
+        ],
+        "after": [],
+        "condition": {"var": "flags.3.2"},
+        "skill": "steps/3.2-nfr-requirements/SKILL.md"
+      },
+      {
+        "id": "3.3", "slug": "nfr-design", "name": "Thiết kế NFR",
+        "kind": "AGENT", "scope": "PER_UNIT", "lead": "architect",
+        "inputs": [
+          "aidlc-docs/construction/<unit-id>/nfr-requirements/nfr-requirements.md",
+          "aidlc-docs/construction/<unit-id>/nfr-requirements/security-rules.md",
+          "aidlc-docs/construction/<unit-id>/nfr-requirements/qa-thresholds.md",
+          "aidlc-docs/construction/<unit-id>/nfr-requirements/tech-stack-decisions.md"
+        ],
+        "outputs": [
+          "aidlc-docs/construction/<unit-id>/nfr-design/nfr-design-patterns.md",
+          "aidlc-docs/construction/<unit-id>/nfr-design/test-runtime-config.md"
+        ],
+        "after": ["3.2"],
+        "condition": {"and": [{"var": "flags.3.2"}, {"var": "flags.3.3"}]},
+        "skill": "steps/3.3-nfr-design/SKILL.md"
+      },
+      {
+        "id": "LOCK", "slug": "version-lock", "name": "Khóa phiên bản",
+        "kind": "CODE", "scope": "PER_UNIT", "lead": "orchestrator",
+        "inputs": ["aidlc-docs/aidlc-state.md"],
+        "outputs": ["aidlc-docs/construction/<unit-id>/version-lock.json"],
+        "after": ["3.1", "3.3"]
+      },
+      {
+        "id": "3.5a", "slug": "fullstack-dev", "name": "Phát triển Fullstack",
+        "kind": "AGENT", "scope": "PER_UNIT", "lead": "developer",
+        "inputs": [
+          "aidlc-docs/construction/<unit-id>/version-lock.json",
+          "tests/bdd/features/<unit-id>.feature",
+          "aidlc-docs/construction/<unit-id>/functional-design/api-contract.yaml",
+          "aidlc-docs/construction/<unit-id>/functional-design/ui-contract.md",
+          "aidlc-docs/construction/<unit-id>/functional-design/mock-fixtures.json",
+          "aidlc-docs/construction/<unit-id>/nfr-design/nfr-design-patterns.md",
+          "aidlc-docs/construction/<unit-id>/nfr-requirements/tech-stack.json",
+          "aidlc-docs/construction/build-and-test/defect-triage.json"
+        ],
+        "outputs": [
+          "backend/**", "frontend/**", "tests/unit/be/**", "tests/unit/fe/**",
+          "aidlc-docs/construction/<unit-id>/code/code-generation-plan.md",
+          "aidlc-docs/construction/<unit-id>/code/code-summary.md"
+        ],
+        "after": ["LOCK"],
+        "skill": "steps/3.5a-fullstack-dev/SKILL.md"
+      },
+      {
+        "id": "3.5b", "slug": "parallel-test", "name": "Kiểm thử Song song",
+        "kind": "AGENT", "scope": "PER_UNIT", "lead": "quality",
+        "participants": [
+          {"role": "devsecops", "interaction": "SUPPORT", "purpose": "kịch bản tấn công / lạm dụng (abuse cases)"}
+        ],
+        "inputs": [
+          "aidlc-docs/construction/<unit-id>/version-lock.json",
+          "aidlc-docs/construction/<unit-id>/functional-design/api-contract.yaml",
+          "aidlc-docs/construction/<unit-id>/functional-design/domain-rules.md",
+          "aidlc-docs/construction/<unit-id>/nfr-requirements/security-rules.md",
+          "aidlc-docs/construction/<unit-id>/nfr-requirements/qa-thresholds.md",
+          "aidlc-docs/construction/build-and-test/defect-triage.json"
+        ],
+        "outputs": [
+          "tests/bdd/features/<unit-id>-authz.feature",
+          "tests/integration-regression/**",
+          "aidlc-docs/construction/<unit-id>/parallel-test/test-suite-manifest.md"
+        ],
+        "after": ["LOCK"],
+        "skill": "steps/3.5b-parallel-test/SKILL.md"
+      },
+      {
+        "id": "COMMIT", "slug": "commit-unit", "name": "Commit unit lên branch job",
+        "kind": "CODE", "scope": "PER_UNIT", "lead": "orchestrator",
+        "after": ["3.5a", "3.5b"]
+      }
+    ],
+    "once": [
+      {
+        "id": "3.6", "slug": "build-integrate-qa", "name": "Build, Tích hợp & Kiểm tra Chất lượng",
+        "kind": "AGENT", "lead": "quality",
+        "participants": [
+          {"role": "devsecops", "interaction": "SUPPORT", "purpose": "SAST, SCA, BDD bảo mật"}
+        ],
+        "inputs": [
+          "aidlc-docs/construction/<unit-id>/code/code-summary.md",
+          "aidlc-docs/construction/<unit-id>/parallel-test/test-suite-manifest.md",
+          "aidlc-docs/construction/<unit-id>/nfr-design/test-runtime-config.md",
+          "aidlc-docs/construction/<unit-id>/nfr-requirements/security-rules.md",
+          "aidlc-docs/construction/<unit-id>/nfr-requirements/qa-thresholds.md"
+        ],
+        "outputs": [
+          "aidlc-docs/construction/build-and-test/build-and-test-summary.md",
+          "aidlc-docs/construction/build-and-test/bdd-qa-report.json",
+          "aidlc-docs/construction/build-and-test/coverage-report.json",
+          "aidlc-docs/construction/build-and-test/security-sast-sca-report.json"
+        ],
+        "after": [],
+        "skill": "steps/3.6-build-integrate-qa/SKILL.md"
+      },
+      {
+        "id": "GATE", "slug": "quality-gate", "name": "Cổng G",
+        "kind": "CODE", "lead": "orchestrator",
+        "after": ["3.6"]
+      },
+      {
+        "id": "FIX", "slug": "defect-triage", "name": "Phân loại lỗi",
+        "kind": "CODE", "lead": "orchestrator",
+        "outputs": ["aidlc-docs/construction/build-and-test/defect-triage.json"],
+        "after": ["GATE"]
+      },
+      {
+        "id": "PR", "slug": "pull-request", "name": "Mở / cập nhật Pull Request",
+        "kind": "CODE", "lead": "orchestrator",
+        "after": ["GATE"]
+      },
+      {
+        "id": "SIGNOFF", "slug": "human-signoff", "name": "Con người duyệt",
+        "kind": "CODE", "lead": "orchestrator",
+        "outputs": ["aidlc-docs/construction/build-and-test/human-signoff.md"],
+        "after": ["PR"]
+      }
+    ]
   }
 }

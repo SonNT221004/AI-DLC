@@ -55,7 +55,8 @@ class NotificationMessagingIT extends IntegrationTestBase {
 
     /** Đọc DLQ tới khi gặp message có id cho trước. */
     Message awaitDeadLetter(String messageId) {
-        long deadline = System.currentTimeMillis() + 15_000;
+        // 5 lượt retry qua TTL; máy bận (docker compose chạy song song) có thể quá 15 giây.
+        long deadline = System.currentTimeMillis() + 60_000;
         while (System.currentTimeMillis() < deadline) {
             Message m = rabbit.receive(NotificationMessaging.DEAD_LETTER_QUEUE, 1000);
             if (m != null && messageId.equals(m.getMessageProperties().getMessageId())) {

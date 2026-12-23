@@ -26,6 +26,18 @@ final class ActivityPolicies {
                     .build())
             .build();
 
+    /** Construction: LOCK, commit/push (clone repo), Cổng G, FIX, PR, signoff, Jira. */
+    static final ActivityOptions CONSTRUCTION = ActivityOptions.newBuilder()
+            .setStartToCloseTimeout(Duration.ofMinutes(10))
+            .setRetryOptions(RetryOptions.newBuilder()
+                    .setInitialInterval(Duration.ofSeconds(2))
+                    .setBackoffCoefficient(2)
+                    .setMaximumInterval(Duration.ofMinutes(1))
+                    .setMaximumAttempts(8)
+                    .setDoNotRetry(Failures.CONFIG, Failures.INVALID_GRAPH)
+                    .build())
+            .build();
+
     /** Một bước agent có thể chạy lâu (LLM, sandbox). Lỗi output sai thử lại vài lần rồi dừng job. */
     static final ActivityOptions AGENT = ActivityOptions.newBuilder()
             .setStartToCloseTimeout(Duration.ofMinutes(30))

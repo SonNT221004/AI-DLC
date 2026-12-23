@@ -57,7 +57,7 @@ class JobStatusSynchronizer {
         if (status.isEmpty() && result.isEmpty()) {
             return;
         }
-        tx.executeWithoutResult(t -> jobs.findById(jobId).ifPresent(job -> {
+        tx.executeWithoutResult(t -> jobs.lockById(jobId).filter(Job::isActive).ifPresent(job -> {
             status.ifPresent(s -> recorder.apply(job, s));
             result.ifPresent(r -> recorder.apply(job, r));
         }));

@@ -36,6 +36,10 @@ final class NotificationComposer {
             case APPROVAL_REMINDER -> "pull-request".equals(e.detail())
                     ? msg(e, "Nhắc: Pull Request đang chờ review",
                             "Job " + e.jobId() + " vẫn đang chờ review Pull Request.", l.pullRequestUrl())
+                    : "blocked".equals(e.detail())
+                    ? msg(e, "Nhắc: job đang BLOCKED",
+                            "Job " + e.jobId() + " vẫn đang chờ con người xử lý (chạy lại, đổi tuyến sửa hoặc dừng).",
+                            l.pullRequestUrl())
                     : msg(e, "Nhắc: tài liệu đang chờ duyệt",
                             "Job " + e.jobId() + " vẫn đang chờ duyệt tài liệu Requirement Gathering.",
                             l.confluencePages().isEmpty() ? null : l.confluencePages().values().stream().sorted().findFirst().orElse(null));

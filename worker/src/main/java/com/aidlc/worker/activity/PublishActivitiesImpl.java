@@ -56,7 +56,7 @@ public class PublishActivitiesImpl implements PublishActivities {
         ActivityExecutionContext ctx = Activity.getExecutionContext();
         try {
             ConfluenceClient confluence = integrations.confluence(job.orgId());
-            StringBuilder index = new StringBuilder("# AIDLC · Requirement Gathering\n\n");
+            StringBuilder index = new StringBuilder("# AIDLC · tài liệu job\n\n");
             index.append("- Job: `").append(job.jobId()).append("` (cycle ").append(job.cycle()).append(")\n");
             index.append("- Bản tài liệu: ").append(in.documentRevision()).append("\n\n");
             index.append("## Ý định\n\n").append(job.intent()).append("\n\n## Tài liệu\n\n");
@@ -70,7 +70,7 @@ public class PublishActivitiesImpl implements PublishActivities {
             int i = 0;
             for (ArtifactRef doc : in.documents()) {
                 String content = files.require(doc);
-                String markdown = doc.path().endsWith(".json") ? "```json\n" + content + "\n```\n" : content;
+                String markdown = markdown(doc.path(), content);
                 ConfluencePage page = confluence.upsertPage(new PageUpsert(space, pageTitle(job, doc.path()), markdown, root.id()));
                 changed += page.changed() ? 1 : 0;
                 pages.put(doc.path(), page.url());
@@ -108,6 +108,21 @@ public class PublishActivitiesImpl implements PublishActivities {
         } catch (IntegrationException e) {
             throw Failures.from(e);
         }
+    }
+
+    /** Markdown giữ nguyên; file khác (JSON, YAML, .feature) hiển thị trong khối code. */
+    static String markdown(String path, String content) {
+        if (path.endsWith(".md")) {
+            return content;
+        }
+        String ext = path.substring(path.lastIndexOf('.') + 1);
+        String lang = switch (ext) {
+            case "json" -> "json";
+            case "yaml", "yml" -> "yaml";
+            case "feature" -> "gherkin";
+            default -> "";
+        };
+        return "```" + lang + "\n" + content + "\n```\n";
     }
 
     private static String firstLine(String s) {

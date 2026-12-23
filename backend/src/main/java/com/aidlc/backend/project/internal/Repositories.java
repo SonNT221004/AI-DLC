@@ -21,6 +21,11 @@ interface ProjectRepository extends JpaRepository<Project, UUID> {
 
 interface JobRepository extends JpaRepository<Job, UUID> {
 
+    /** Khóa dòng job trong transaction hiện tại (đồng bộ trạng thái workflow tuần tự theo job). */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select j from Job j where j.id = :id")
+    Optional<Job> lockById(UUID id);
+
     @Query("select j from Job j where j.id = :id and j.orgId = :orgId")
     Optional<Job> findInOrg(UUID orgId, UUID id);
 
@@ -45,7 +50,7 @@ interface JobRepository extends JpaRepository<Job, UUID> {
 
 interface JobHistoryRepository extends JpaRepository<JobHistoryEntry, UUID> {
 
-    @Query("select h from JobHistoryEntry h where h.jobId = :jobId order by h.at, h.id")
+    @Query("select h from JobHistoryEntry h where h.jobId = :jobId order by h.seq")
     List<JobHistoryEntry> findByJob(UUID jobId);
 
     @Query("select count(h) > 0 from JobHistoryEntry h where h.dedupeKey = :key")

@@ -15,22 +15,19 @@ import com.aidlc.integrations.github.GitHubClient;
 import com.aidlc.integrations.github.GitWorkspace;
 import com.aidlc.worker.config.WorkerProperties;
 import com.aidlc.worker.files.JobFiles;
+import com.aidlc.worker.files.TempDirs;
 import com.aidlc.worker.stagegraph.ConditionEvaluator;
 import com.aidlc.worker.stagegraph.Facts;
 import com.aidlc.worker.stagegraph.StageGraphLoader;
 import io.temporal.failure.ApplicationFailure;
-import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -70,6 +67,7 @@ public class OrchestratorActivitiesImpl implements OrchestratorActivities {
                 case "0.1" -> scaffold(in);
                 case "0.2" -> detect(in);
                 case "0.3" -> initializeState(in);
+                case "2.8c" -> phaseCheck(in);
                 default -> throw ApplicationFailure.newNonRetryableFailure(
                         "no code handler for step " + in.step().id(), Failures.INVALID_GRAPH);
             };
@@ -158,18 +156,43 @@ public class OrchestratorActivitiesImpl implements OrchestratorActivities {
 
     private WorkspaceScanner.Result scanRepository(String orgId, RepositoryRef repo) {
         GitHubClient github = integrations.github(orgId);
-        Path dir;
-        try {
-            Files.createDirectories(props.workDirectory());
-            dir = Files.createTempDirectory(props.workDirectory(), "scan-");
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        Path dir = TempDirs.create(props.workDirectory(), "scan-");
         try (GitWorkspace ws = GitWorkspace.checkout(github.remote(repo), repo.baseBranch(), repo.baseBranch(), dir)) {
             return WorkspaceScanner.scan(ws.dir());
         } finally {
-            deleteRecursively(dir);
+            TempDirs.deleteRecursively(dir);
         }
+    }
+
+    /**
+     * 2.8c: khi 2.8 bị bỏ qua (1 unit, không có API công khai), orchestrator tự ghi
+     * {@code phase-check-inception.md}: bước nào đã chạy / bỏ qua, output bước đã chạy có đủ không.
+     */
+    private StepOutcome phaseCheck(StepRunInput in) {
+        StageGraph graph = StageGraphLoader.load(props.skillsDirectory());
+        StringBuilder md = new StringBuilder("# Phase check · Inception\n\n");
+        md.append("> Do orchestrator ghi vì bước 2.8 Contract Design không chạy (một unit, không có API công khai).\n\n");
+        md.append("| Bước | Tên | Trạng thái | Output |\n| --- | --- | --- | --- |\n");
+        List<String> missing = new ArrayList<>();
+        for (StageStep s : StageGraphs.topologicalOrder(graph.requirementGathering())) {
+            if (s.id().equals(in.step().id())) {
+                continue;
+            }
+            boolean ran = in.workspace().values().stream().anyMatch(r -> r.stepId().equals(s.id()));
+            long present = s.outputs().stream().filter(o -> in.workspace().containsKey(o)).count();
+            if (ran) {
+                s.outputs().stream().filter(o -> !in.workspace().containsKey(o)).forEach(missing::add);
+            }
+            md.append("| ").append(s.id()).append(" | ").append(s.name()).append(" | ")
+                    .append(ran ? "đã chạy" : "không chạy").append(" | ")
+                    .append(present).append("/").append(s.outputs().size()).append(" |\n");
+        }
+        Object units = in.facts().get(Facts.UNITS_COUNT);
+        md.append("\n- Số unit: ").append(units == null ? "?" : units).append("\n");
+        md.append("- Kết luận: ").append(missing.isEmpty() ? "đủ output, sẵn sàng sang Construction."
+                : "thiếu " + missing).append("\n");
+        return new StepOutcome(List.of(write(in, in.step().outputs().get(0), md.toString())), null, null, null,
+                missing.isEmpty() ? "inception complete" : "missing " + missing.size() + " output(s)");
     }
 
     /** 0.3: kế hoạch bước theo điều kiện hiện biết; bước còn phụ thuộc kết quả sau (units.count) ghi "xét sau". */
@@ -212,18 +235,4 @@ public class OrchestratorActivitiesImpl implements OrchestratorActivities {
         return files.write(in.job().jobId(), in.step().id(), in.unitId(), path, content, in.workspace().get(path));
     }
 
-    private static void deleteRecursively(Path dir) {
-        try (Stream<Path> walk = Files.walk(dir)) {
-            walk.sorted(Comparator.reverseOrder()).forEach(p -> {
-                try {
-                    p.toFile().setWritable(true);
-                    Files.deleteIfExists(p);
-                } catch (IOException e) {
-                    log.debug("cannot delete {}: {}", p, e.toString());
-                }
-            });
-        } catch (IOException e) {
-            log.debug("cannot clean {}: {}", dir, e.toString());
-        }
-    }
 }

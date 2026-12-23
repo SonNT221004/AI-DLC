@@ -18,6 +18,7 @@ import com.aidlc.worker.activity.EventActivities;
 import com.aidlc.worker.activity.OrchestratorActivitiesImpl;
 import com.aidlc.worker.activity.PublishActivitiesImpl;
 import com.aidlc.worker.config.TemporalWorkerConfig;
+import com.aidlc.worker.construction.ConstructionActivitiesImpl;
 import com.aidlc.worker.config.WorkerProperties;
 import com.aidlc.worker.files.JobFiles;
 import io.temporal.client.WorkflowClient;
@@ -53,7 +54,7 @@ final class WorkflowTestHarness implements AutoCloseable {
         this.runner = runner;
         this.integrations = new IntegrationClients(new IntegrationsProperties("fake", null, null, null,
                 new IntegrationsProperties.Fake(dir.resolve("fake-github"), null, null, null, null)), null, null, WebhookSink.NONE);
-        this.props = new WorkerProperties(true, null, dir.resolve("work"), 2, null);
+        this.props = new WorkerProperties(true, null, dir.resolve("work"), 2, null, null);
         this.factory = env.getWorkerFactory();
         register(factory);
         env.start();
@@ -67,7 +68,8 @@ final class WorkflowTestHarness implements AutoCloseable {
         Worker worker = f.newWorker(AidlcJobWorkflow.TASK_QUEUE);
         EventActivities recorder = events::add;
         TemporalWorkerConfig.register(worker, new OrchestratorActivitiesImpl(props, files, integrations),
-                new AgentActivitiesImpl(runner, files), new PublishActivitiesImpl(integrations, files), recorder);
+                new AgentActivitiesImpl(runner, files), new PublishActivitiesImpl(integrations, files), recorder,
+                new ConstructionActivitiesImpl(props, files, integrations));
     }
 
     /** Dừng worker hiện tại và chạy worker mới (cache workflow trống → phải replay history). */
@@ -127,6 +129,23 @@ final class WorkflowTestHarness implements AutoCloseable {
             }
         }
         throw new AssertionError("condition not reached; last status: " + last);
+    }
+
+    /**
+     * Kết quả job. Không dùng {@code getResult()} không giới hạn: long-poll của test server đôi khi bỏ lỡ event
+     * hoàn tất và chờ mãi (workflow đã xong). Chờ theo từng khoảng ngắn, mỗi lần đọc lại history.
+     */
+    static com.aidlc.contracts.workflow.JobResult result(AidlcJobWorkflow wf) {
+        var stub = io.temporal.client.WorkflowStub.fromTyped(wf);
+        for (int i = 0; i < 12; i++) {
+            try {
+                return stub.getResult(10, java.util.concurrent.TimeUnit.SECONDS,
+                        com.aidlc.contracts.workflow.JobResult.class);
+            } catch (java.util.concurrent.TimeoutException e) {
+                // thử lại
+            }
+        }
+        throw new AssertionError("job did not finish within 120s; last status: " + wf.getStatus());
     }
 
     @Override

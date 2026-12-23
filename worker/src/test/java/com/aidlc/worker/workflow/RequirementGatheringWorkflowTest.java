@@ -58,7 +58,7 @@ class RequirementGatheringWorkflowTest {
     }
 
     static JobResult result(AidlcJobWorkflow wf) {
-        return WorkflowStub.fromTyped(wf).getResult(JobResult.class);
+        return WorkflowTestHarness.result(wf);
     }
 
     @Test
@@ -70,7 +70,7 @@ class RequirementGatheringWorkflowTest {
             // Greenfield (repo fake chỉ có README) → bỏ 2.1; có UI → 1.3, 2.5 chạy; 2 unit → 2.8 chạy.
             assertThat(s.phase()).isEqualTo(JobPhase.REQUIREMENT_GATHERING);
             assertThat(s.completedSteps()).containsExactlyElementsOf(ALL_RG);
-            assertThat(s.skippedSteps()).containsExactly("2.1");
+            assertThat(s.skippedSteps()).containsExactly("2.1", "2.8c");
             assertThat(s.documentRevision()).isZero();
             assertThat(s.units()).extracting(u -> u.unitId()).containsExactly("unit-1", "unit-2");
             assertThat(s.units().get(1).dependsOn()).containsExactly("unit-1");
@@ -97,7 +97,7 @@ class RequirementGatheringWorkflowTest {
             assertThat(e.links().jiraEpic()).isEqualTo(s.links().jiraEpic());
 
             wf.approveDocuments(new ApproveDocuments("reviewer-1", 0, "ok"));
-            JobStatus after = awaitStatus(wf, st -> st.state() == JobState.CONSTRUCTION);
+            JobStatus after = awaitStatus(wf, st -> st.phase() == JobPhase.CONSTRUCTION);
             assertThat(after.phase()).isEqualTo(JobPhase.CONSTRUCTION);
 
             wf.cancel(new CancelRequest("user-1", "stop after RG"));
@@ -146,7 +146,7 @@ class RequirementGatheringWorkflowTest {
             assertThat(wf.getStatus().state()).isEqualTo(JobState.AWAITING_DOCUMENT_APPROVAL);
 
             wf.approveDocuments(new ApproveDocuments("reviewer-1", 1, null));
-            awaitStatus(wf, st -> st.state() == JobState.CONSTRUCTION);
+            awaitStatus(wf, st -> st.phase() == JobPhase.CONSTRUCTION);
             wf.cancel(new CancelRequest("user-1", null));
             assertThat(result(wf).finalState()).isEqualTo(JobState.CANCELLED);
 
@@ -162,8 +162,11 @@ class RequirementGatheringWorkflowTest {
             var profile = new ProjectProfile(ProjectType.BROWNFIELD, false, false, false, null);
             AidlcJobWorkflow wf = h.start(input("job-3", profile, JobSettings.defaults()));
             JobStatus s = awaitStatus(wf, st -> st.state() == JobState.AWAITING_DOCUMENT_APPROVAL);
-            // Khai báo brownfield thắng kết quả quét → 2.1 chạy; không UI → bỏ 1.3, 2.5; 1 unit + không API → bỏ 2.8.
-            assertThat(s.completedSteps()).contains("2.1");
+            // Khai báo brownfield thắng kết quả quét → 2.1 chạy; không UI → bỏ 1.3, 2.5; 1 unit + không API → bỏ 2.8,
+            // orchestrator tự ghi phase-check (2.8c).
+            assertThat(s.completedSteps()).contains("2.1", "2.8c");
+            assertThat(new String(h.store.get(output(s, "aidlc-docs/inception/phase-check-inception.md").objectKey()).orElseThrow(),
+                    StandardCharsets.UTF_8)).contains("2.8 Contract Design không chạy").contains("đủ output");
             assertThat(s.skippedSteps()).containsExactly("1.3", "2.5", "2.8");
             assertThat(s.outputs()).extracting(ArtifactRef::path).contains("aidlc-docs/codekb/architecture.md");
             wf.cancel(new CancelRequest("user-1", null));
@@ -177,7 +180,7 @@ class RequirementGatheringWorkflowTest {
             var settings = new JobSettings(null, null, 0, 0, 0, Map.of("2.2", false));
             AidlcJobWorkflow wf = h.start(input("job-4", ProjectProfile.defaults(), settings));
             JobStatus s = awaitStatus(wf, st -> st.state() == JobState.AWAITING_DOCUMENT_APPROVAL);
-            assertThat(s.skippedSteps()).containsExactly("2.1", "2.2");
+            assertThat(s.skippedSteps()).containsExactly("2.1", "2.2", "2.8c");
             wf.cancel(new CancelRequest("user-1", null));
             result(wf);
         }
@@ -307,7 +310,7 @@ class RequirementGatheringWorkflowTest {
             assertThat(output(s, "aidlc-docs/inception/personas.md").version()).isEqualTo(2);
             assertThat(output(s, "aidlc-docs/inception/requirements.md").version()).isEqualTo(1);
             wf.approveDocuments(new ApproveDocuments("reviewer-1", 1, null));
-            awaitStatus(wf, st -> st.state() == JobState.CONSTRUCTION);
+            awaitStatus(wf, st -> st.phase() == JobPhase.CONSTRUCTION);
             wf.cancel(new CancelRequest("user-1", null));
             assertThat(result(wf).finalState()).isEqualTo(JobState.CANCELLED);
             assertThat(h.integrations.fakes(WorkflowTestHarness.ORG).jira().issues()).hasSize(3);
