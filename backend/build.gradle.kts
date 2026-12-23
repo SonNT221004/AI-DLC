@@ -21,6 +21,8 @@ dependencies {
     implementation("io.temporal:temporal-sdk")
     runtimeOnly("org.postgresql:postgresql")
 
+    // Test hợp đồng: webhook do fake GitHub sinh phải được backend hiểu đúng.
+    testImplementation(project(":libs:integrations"))
     testImplementation("org.springframework.modulith:spring-modulith-starter-test")
     testImplementation("org.springframework.security:spring-security-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")

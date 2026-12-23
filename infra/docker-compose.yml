@@ -183,7 +183,13 @@ services:
       S3_ENDPOINT: http://s3:8333
       S3_ACCESS_KEY: aidlc
       S3_SECRET_KEY: aidlc-secret
+      AIDLC_SECRETS_BACKEND: vault
       AIDLC_INTEGRATIONS_MODE: fake
+      AIDLC_FAKE_GITHUB_DIR: /data/fake-github
+      AIDLC_FAKE_GITHUB_WEBHOOK_URL: http://backend:8081/api/webhooks/github
+      AIDLC_GITHUB_WEBHOOK_SECRET: dev-webhook-secret
+    volumes:
+      - fake-github:/data/fake-github
     ports: ["8082:8082"]
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://localhost:8082/actuator/health"]
@@ -210,3 +216,4 @@ volumes:
   postgres-data:
   temporal-postgres-data:
   s3-data:
+  fake-github:

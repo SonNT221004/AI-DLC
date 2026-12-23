@@ -5,6 +5,33 @@ spring:
   application:
     name: aidlc-worker
 
+aidlc:
+  # Phải trỏ cùng kho secret với backend: worker đọc token OAuth backend đã lưu.
+  secrets:
+    backend: ${AIDLC_SECRETS_BACKEND:local}
+    vault:
+      uri: ${AIDLC_SECRETS_VAULT_URI:${VAULT_URI:http://localhost:8200}}
+      token: ${AIDLC_SECRETS_VAULT_TOKEN:${VAULT_TOKEN:}}
+    local:
+      directory: ${AIDLC_SECRETS_LOCAL_DIRECTORY:.secrets}
+      key: ${AIDLC_SECRETS_LOCAL_KEY:}
+  integrations:
+    mode: ${AIDLC_INTEGRATIONS_MODE:fake}
+    atlassian:
+      api-base-url: ${ATLASSIAN_API_BASE_URL:https://api.atlassian.com}
+      # Cần để refresh token (Atlassian token hết hạn sau 1 giờ).
+      client-id: ${ATLASSIAN_CLIENT_ID:}
+      client-secret: ${ATLASSIAN_CLIENT_SECRET:}
+    github:
+      api-base-url: ${GITHUB_API_BASE_URL:https://api.github.com}
+      client-id: ${GITHUB_APP_CLIENT_ID:}
+      client-secret: ${GITHUB_APP_CLIENT_SECRET:}
+    fake:
+      directory: ${AIDLC_FAKE_GITHUB_DIR:${java.io.tmpdir}/aidlc-fake-github}
+      # Fake GitHub giả lập review/merge PR bằng cách gửi webhook tới backend.
+      webhook-url: ${AIDLC_FAKE_GITHUB_WEBHOOK_URL:}
+      webhook-secret: ${AIDLC_GITHUB_WEBHOOK_SECRET:}
+
 management:
   endpoints:
     web:

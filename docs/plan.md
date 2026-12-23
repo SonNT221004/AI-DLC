@@ -28,8 +28,8 @@ Mỗi mốc: `./gradlew build` xanh, dừng lại để người dùng verify, c
 |---|---|---|
 | M0 | Gradle multi-project, app khung (gateway/backend/worker), docker-compose hạ tầng, docs | xong |
 | M1 | `libs/contracts`: event, workflow interface (signal/query), stage graph, report types | xong |
-| M2 | Backend 4 module (Spring Modulith + Flyway/JPA), JWT, OAuth, webhook, SSE, test ranh giới; topology RabbitMQ + consumer idempotent + retry/DLQ phía Notification | xong, chờ verify |
-| M3 | `libs/integrations`: Confluence/Jira/GitHub thật + fake | |
+| M2 | Backend 4 module (Spring Modulith + Flyway/JPA), JWT, OAuth, webhook, SSE, test ranh giới; topology RabbitMQ + consumer idempotent + retry/DLQ phía Notification | xong |
+| M3 | `libs/integrations`: Confluence/Jira/GitHub thật + fake, Git workspace (JGit), refresh token | xong, chờ verify |
 | M4 | Temporal: Requirement Gathering 0.1–2.8 + chờ duyệt tài liệu | |
 | M5 | Temporal: Construction 3.1–3.6, LOCK, Cổng G, FIX, review PR | |
 | M6 | RabbitMQ phía worker: activity publish event (publisher confirms, `messageId = eventId`), test e2e worker → notification. Phía consumer đã làm ở M2 (D-M2.10) | |

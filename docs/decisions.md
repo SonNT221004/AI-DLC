@@ -104,3 +104,27 @@ Các nguồn: prompt (`Prompt-implement-AIDLC.md`), đề xuất kiến trúc (`
   - `X-GitHub-Delivery` là khóa chống trùng (unique `dedupe_key` trong `job_history`), nên GitHub giao lại không gửi signal hai lần. Event không liên quan trả 202 `ignored`.
 - **D-M2.16. SSE** `GET /api/orgs/{org}/jobs/{job}/events`: event `job` (JobView) khi trạng thái đổi, event `event` khi có event nghiệp vụ từ RabbitMQ. Danh sách kết nối giữ trong bộ nhớ (một instance); chạy nhiều instance sẽ chuyển sang Redis pub/sub ở M9.
 
+## Integrations (M3)
+
+- **D-M3.1. Chọn bản thật/fake bằng `aidlc.integrations.mode=fake|real`** (mặc định `fake`), áp dụng cho cả Confluence, Jira, GitHub. Chỉ worker dùng `libs/integrations`; backend không gọi API bên ngoài (trừ OAuth ở M2).
+  - `fake`: client trong bộ nhớ, mỗi org một bộ, mất khi worker restart (upsert idempotent nên chạy lại vẫn đúng). Không đọc token.
+  - `real`: mỗi lần lấy client đọc token còn hạn từ SecretStore. Kết nối tạo bằng OAuth fake (`mode=fake` trong secret) bị từ chối với `NOT_CONNECTED`.
+- **D-M3.2. Phân loại lỗi** `IntegrationException.Kind`: chỉ `RATE_LIMITED` (429, hoặc 403 kèm `x-ratelimit-remaining: 0`/`Retry-After`) và `UNAVAILABLE` (mạng, timeout, 5xx) là retry được. Activity ở M4 dùng cờ này để đánh dấu lỗi non-retryable cho Temporal. Thông báo lỗi không chứa token.
+- **D-M3.3. Confluence (REST v1 qua `api.atlassian.com/ex/confluence/{cloudId}`):**
+  - Khóa idempotent là (space, title), vì Confluence không cho trùng title trong một space. Caller (M4) đặt title ổn định cho mỗi tài liệu.
+  - sha256 của Markdown nguồn lưu trong content property `aidlc`: nội dung không đổi thì không tạo version mới.
+  - Markdown → storage format bằng commonmark (có bảng GFM); HTML thô bị escape để luôn ra XHTML hợp lệ.
+  - Tạo bị lỗi do title đã tồn tại (retry sau khi mất response) → tìm lại và cập nhật.
+- **D-M3.4. Jira (REST v3):**
+  - Khóa idempotent (`<jobId>:epic`, `<jobId>:<unitId>`) lưu thành label `aidlc-<32 hex sha256>`, tìm bằng `POST /search/jql`. Chỉ số tìm kiếm của Jira cập nhật gần như tức thì; nếu lần tạo trước mất response và search chưa thấy thì có thể tạo trùng (rủi ro chấp nhận).
+  - Task gắn epic qua trường `parent`; description đổi sang ADF.
+  - `transition(key, status)` chọn transition có tên đích trùng (không phân biệt hoa thường); đã ở trạng thái đó thì bỏ qua. Fake có 4 trạng thái: To Do, In Progress, In Review, Done.
+- **D-M3.5. GitHub:**
+  - REST cho repo, branch head, PR (một PR mở cho mỗi branch: chưa có thì tạo, có thì cập nhật; label chỉ thêm, không gỡ), tag nhẹ (cùng sha → bỏ qua, khác sha → `CONFLICT`). Không có API merge.
+  - Code đẩy lên bằng **JGit** (`GitWorkspace`): mỗi lần clone mới vào thư mục trống, branch chưa có thì tạo từ base, repo rỗng thì tạo branch mồ côi; commit bỏ qua nếu không có thay đổi; push không force, remote có commit mới hơn → `CONFLICT`. Xác thực HTTPS bằng `x-access-token:<token>`.
+- **D-M3.6. Fake GitHub dùng git bare repo thật trên đĩa** (`aidlc.integrations.fake.directory/<orgId>/<owner>/<name>.git`, tạo khi dùng lần đầu với một commit README trên base branch), nên luồng clone/commit/push giống hệt bản thật. Trong compose thư mục này là volume `fake-github`.
+  - `simulateMerge` (fast-forward base), `simulateChangesRequested` (có thể gắn label `aidlc:design-change`), `simulateClose` giả lập con người và giao webhook đúng định dạng GitHub, ký HMAC, tới `aidlc.integrations.fake.webhook-url` (compose: backend `/api/webhooks/github`).
+  - Endpoint để script e2e gọi các hàm giả lập này sẽ thêm ở M9.
+  - Ký/verify webhook chuyển vào `libs/contracts` (`GitHubWebhookSignature`) để backend và fake dùng chung; có test hợp đồng ở backend: webhook do fake sinh ra → đúng signal `reviewResult`.
+- **D-M3.7. Refresh token ở worker:** token còn dưới 2 phút thì refresh (Atlassian xoay vòng refresh token; GitHub App user token hết hạn sau 8 giờ) và ghi lại SecretStore. Cần client id/secret của OAuth app trong cấu hình worker; thiếu thì báo `UNAUTHORIZED` (kết nối lại). Khóa chống refresh đồng thời chỉ trong một process: chạy nhiều worker có thể làm một bên refresh thất bại (khi đó activity lỗi, kết nối lại).
+- **D-M3.8. Worker đọc cùng kho secret với backend** (compose: Vault), nên token backend lưu khi OAuth xong được worker dùng trực tiếp.

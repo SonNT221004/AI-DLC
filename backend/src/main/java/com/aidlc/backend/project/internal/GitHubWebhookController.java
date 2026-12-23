@@ -1,23 +1,17 @@
 package com.aidlc.backend.project.internal;
 
 import com.aidlc.backend.platform.web.ApiException;
+import com.aidlc.contracts.github.GitHubWebhookSignature;
 import com.aidlc.contracts.workflow.signal.ReviewDecision;
 import com.aidlc.contracts.workflow.signal.ReviewResult;
 import com.aidlc.contracts.workflow.signal.ReviewRoute;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.InvalidKeyException;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -41,7 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 class GitHubWebhookController {
 
     static final String PATH = "/api/webhooks/github";
-    static final String DESIGN_LABEL = "aidlc:design-change";
+    static final String DESIGN_LABEL = GitHubWebhookSignature.DESIGN_LABEL;
     static final String BRANCH_PREFIX = "aidlc/";
 
     private static final Logger log = LoggerFactory.getLogger(GitHubWebhookController.class);
@@ -135,22 +129,11 @@ class GitHubWebhookController {
         }
     }
 
-    /** So sánh hằng thời gian chữ ký {@code sha256=<hex>}. Thiếu secret → luôn từ chối. */
     static boolean verify(String secret, byte[] body, String signature) {
-        if (secret == null || secret.isBlank() || signature == null || !signature.startsWith("sha256=")) {
-            return false;
-        }
-        return MessageDigest.isEqual(sign(secret, body).getBytes(StandardCharsets.US_ASCII),
-                signature.getBytes(StandardCharsets.US_ASCII));
+        return GitHubWebhookSignature.verify(secret, body, signature);
     }
 
     static String sign(String secret, byte[] body) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            return "sha256=" + HexFormat.of().formatHex(mac.doFinal(body));
-        } catch (NoSuchAlgorithmException | InvalidKeyException e) {
-            throw new IllegalStateException(e);
-        }
+        return GitHubWebhookSignature.sign(secret, body);
     }
 }
