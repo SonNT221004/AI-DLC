@@ -104,7 +104,7 @@ class SerializationRoundTripTest {
                         List.of("unit-a"), "github-webhook", "delivery-1"),
                 new ResolveBlocked(BlockedAction.REROUTE, FixRoute.TESTS, "dữ liệu test sai", "user-1"),
                 new AidlcEvent(AidlcEvent.deterministicId("job-1", EventType.JOB_BLOCKED, 1), EventType.JOB_BLOCKED,
-                        "org-1", "prj-1", "job-1", 1, links, "unit-a:login", Instant.parse("2026-12-22T10:00:00Z")),
+                        "org-1", "prj-1", "job-1", 1, "user-1", links, "unit-a:login", Instant.parse("2026-12-22T10:00:00Z")),
                 new QaReport("abc123", List.of("bdd", "unit-be"), 10, 9, List.of(defect)),
                 new CoverageReport("abc123", 82.5, 71),
                 new SecurityReport("abc123", List.of("sast", "sca"), List.of()),
@@ -138,7 +138,7 @@ class SerializationRoundTripTest {
     @org.junit.jupiter.api.Test
     void eventTypeIsSerializedAsRoutingKey() {
         var event = new AidlcEvent("e-1", EventType.REQUIREMENT_GATHERING_COMPLETED, "org-1", "prj-1", "job-1", 1,
-                null, null, Instant.parse("2026-12-22T10:00:00Z"));
+                "user-1", null, null, Instant.parse("2026-12-22T10:00:00Z"));
         String json = TEMPORAL.toPayload(event).orElseThrow().getData().toString(StandardCharsets.UTF_8);
         assertThat(json).contains("\"type\":\"requirement_gathering.completed\"");
     }

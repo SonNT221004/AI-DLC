@@ -1,12 +1,16 @@
 package com.aidlc.backend;
 
-import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
-class BackendApplicationTest {
+import org.junit.jupiter.api.Test;
+
+/** Context khởi động đủ: Flyway từng module chạy, JPA validate khớp schema, RabbitMQ topology khai báo được. */
+class BackendApplicationTest extends IntegrationTestBase {
 
     @Test
-    void contextLoads() {
+    void contextLoadsAndHealthIsUp() throws Exception {
+        mvc.perform(get("/actuator/health")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
     }
 }

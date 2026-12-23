@@ -8,3 +8,6 @@ out/
 infra/data/
 .env
 *.local.yml
+
+# SecretStore local (dev): file token đã mã hóa + khóa dev
+.secrets/

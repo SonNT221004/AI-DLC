@@ -50,3 +50,57 @@ Các nguồn: prompt (`Prompt-implement-AIDLC.md`), đề xuất kiến trúc (`
 - **I4. Vault chạy dev mode** (in-memory, root token cố định) chỉ cho local.
 - **I5. Object storage local dùng SeaweedFS thay MinIO.** Image `minio/minio` không còn tải được (Docker Hub: repository không tồn tại; quay.io: 401; bitnami: không còn). SeaweedFS có S3 API tương thích; code dùng AWS SDK v2 S3 (endpoint + path-style), nên production trỏ sang MinIO/S3 chỉ cần đổi `S3_ENDPOINT` và khóa. Bucket (`aidlc-workspaces`, `aidlc-artifacts`) do app tạo khi khởi động, không cần container init.
 - **I6. Cache Gradle trong Docker build dùng `sharing=locked`**, vì compose build 3 app song song và tranh nhau cache làm build lỗi.
+
+## Backend (M2)
+
+- **D-M2.1. Event có thêm `requestedBy`** (id người start job), để Notification gửi `job.failed` / `job.blocked` cho đúng người mà không phải hỏi module Project.
+- **D-M2.2. Role (`ADMIN`, `MEMBER`, `REVIEWER`) nằm ở module `platform`** (module OPEN), vì mọi module cùng kiểm tra quyền. Quyền:
+  - start job, tạo/sửa project: MEMBER, ADMIN;
+  - duyệt tài liệu, góp ý, review PR, resolve-blocked: REVIEWER, ADMIN;
+  - hủy job: người start hoặc ADMIN;
+  - quản lý thành viên, quota, kết nối, xóa project: ADMIN.
+
+  Truy cập org khác trả 404 (không lộ là org có tồn tại). Org luôn giữ ít nhất 1 ADMIN.
+- **D-M2.3. JWT RS256 do module User/Org phát** (claim `iss=aidlc`, `sub`, `org`, `role`, `email`; hạn mặc định 8 giờ). Backend tự verify bằng public key; public key công khai ở `/api/auth/jwks.json` cho gateway (M8). Không cấu hình PEM thì sinh cặp khóa tạm lúc khởi động: token mất hiệu lực khi restart, chỉ dùng cho dev.
+- **D-M2.4. Token OAuth chỉ nằm trong SecretStore**, ở path `orgs/<orgId>/connections/<provider>` (`ConnectionSecrets`, libs/contracts). DB chỉ giữ `secret_ref`. Secret lưu kèm `mode` (`real`/`fake`) để worker chọn client tương ứng (M3).
+  - Compose dùng Vault (KV v2, prefix `aidlc/`).
+  - Chạy ngoài compose mặc định dùng file mã hóa AES-GCM. Thiếu `aidlc.secrets.local.key` thì tự sinh `.secrets/.master-key` (chỉ dev; thư mục đã nằm trong `.gitignore`).
+  - Test dùng in-memory.
+- **D-M2.5. Một kết nối Atlassian (OAuth 2.0 3LO) dùng cho cả Confluence và Jira**, vì Atlassian cấp một token cho mọi sản phẩm của site. Có nhiều site thì lấy site đầu tiên và lưu `cloud_id`. Scope tối thiểu: đọc/ghi trang Confluence, đọc/ghi issue Jira, `offline_access`.
+- **D-M2.6. GitHub dùng GitHub App (user access token).** Quyền do cấu hình app quyết định (contents, pull requests: read/write; metadata: read) và chỉ áp dụng trên repo đã cài app. Hệ thống không có code gọi API merge: PR chỉ do con người merge.
+- **D-M2.7. Chế độ OAuth fake** (`aidlc.connections.mode=fake`, mặc định ở local). Trang đồng ý giả `/api/connections/oauth/fake/authorize` chuyển thẳng về callback, nên luồng authorize → callback → lưu secret chạy thật mà không cần tài khoản Atlassian/GitHub.
+  - Trang giả chỉ chấp nhận `redirect_uri` đúng callback đã cấu hình.
+  - `state` dùng một lần, hết hạn sau 10 phút, và bị xóa kể cả khi callback lỗi.
+- **D-M2.8. Mỗi module một schema, một bộ migration Flyway và một bảng lịch sử Flyway riêng** (`ModuleSchemaMigrator`). Flyway auto-config của Spring Boot bị tắt; JPA chạy sau migration với `ddl-auto=validate`.
+  - Ranh giới được kiểm bằng test: `ApplicationModules.verify()`; ArchUnit kiểm `@Table(schema)` đúng module và entity/repository không bị dùng từ module khác; SQL native và file migration không nhắc schema của module khác.
+  - Không tách DB role theo module (một DataSource dùng chung). Khi tách service thì tách cả user DB.
+- **D-M2.9. Hướng phụ thuộc giữa module** (không vòng):
+  - `project` → `userorg.api` (quota), `connection.api` (đã kết nối chưa), `notification.api` (`JobEventReceived` cho SSE);
+  - `notification` → `userorg.api` (người nhận).
+- **D-M2.10. Phía consumer RabbitMQ làm luôn ở M2** (Notification cần có để chạy được):
+  - Topology: exchange `aidlc.events` (topic) → queue `notification.events`.
+  - Lỗi xử lý: reject → `aidlc.events.dlx` → `notification.events.retry` (TTL 5 giây) → quay lại queue chính.
+  - Quá 5 lần (đếm theo header `x-death`): consumer gửi message vào `notification.events.dlq` rồi ack. Payload không đọc được vào DLQ ngay.
+  - Idempotent: ghi `processed_message` (`ON CONFLICT DO NOTHING`) cùng transaction với việc tạo notification; lỗi thì rollback cả hai.
+  - M6 còn phía publisher ở worker.
+- **D-M2.11. Người nhận thông báo:**
+  - `requirement_gathering.completed`, `development.completed` → REVIEWER + ADMIN;
+  - `job.failed` → người start + ADMIN;
+  - `job.blocked` → người start + REVIEWER + ADMIN.
+
+  Kênh: in-app (bảng `notification`) + email (stub ghi log).
+- **D-M2.12. Quota:** mặc định 3 job đang chạy cùng lúc và 50 job mỗi tháng (UTC) cho mỗi org; vượt quota trả 429. Mỗi project chỉ có một job đang chạy, được chặn bằng partial unique index nên hai request đồng thời cũng không lọt. Phải kết nối cả Atlassian lẫn GitHub mới start được job.
+- **D-M2.13. Start job:** ghi job vào DB (flush) rồi mới start workflow trong cùng transaction. Start workflow lỗi thì rollback, không để lại job "ma".
+  - `workflowId = jobId`, `WorkflowIdReusePolicy.REJECT_DUPLICATE`; cycle mới là job mới (`cycle + 1`).
+  - Kết nối Temporal là lazy, nên backend khởi động được khi Temporal chưa sẵn sàng; query có timeout 5 giây.
+- **D-M2.14. Trạng thái job trong DB được đồng bộ từ Temporal theo 2 cách:**
+  - khi có người xem job: query `getStatus`;
+  - job nền mỗi 10 giây: query; workflow đã đóng thì lấy kết quả.
+
+  Output mới trong `JobStatus.outputs` được ghi vào `document_version` (không trùng `path + version`). Trạng thái đổi thì ghi `job_history` và đẩy SSE.
+- **D-M2.15. GitHub webhook:**
+  - Xác thực HMAC `X-Hub-Signature-256` (so sánh hằng thời gian); không cấu hình secret thì từ chối mọi webhook.
+  - Job lấy từ branch `aidlc/<jobId>`.
+  - `X-GitHub-Delivery` là khóa chống trùng (unique `dedupe_key` trong `job_history`), nên GitHub giao lại không gửi signal hai lần. Event không liên quan trả 202 `ignored`.
+- **D-M2.16. SSE** `GET /api/orgs/{org}/jobs/{job}/events`: event `job` (JobView) khi trạng thái đổi, event `event` khi có event nghiệp vụ từ RabbitMQ. Danh sách kết nối giữ trong bộ nhớ (một instance); chạy nhiều instance sẽ chuyển sang Redis pub/sub ở M9.
+

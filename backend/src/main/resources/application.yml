@@ -4,6 +4,70 @@ server:
 spring:
   application:
     name: aidlc-backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/aidlc}
+    username: ${DB_USER:aidlc}
+    password: ${DB_PASSWORD:aidlc}
+  # Flyway do ModuleSchemaMigrator chạy: mỗi module một schema + một bảng lịch sử riêng.
+  flyway:
+    enabled: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:aidlc}
+    password: ${RABBITMQ_PASSWORD:aidlc}
+    listener:
+      simple:
+        # Lỗi xử lý → dead-letter sang queue retry thay vì requeue ngay (tránh vòng lặp nóng).
+        default-requeue-rejected: false
+        prefetch: 10
+  mvc:
+    async:
+      request-timeout: -1    # SSE: thời gian giữ kết nối do SseEmitter quyết định
+
+aidlc:
+  jwt:
+    # Trống → sinh cặp khóa tạm khi khởi động (chỉ dùng dev). Production: PEM qua biến môi trường.
+    private-key: ${AIDLC_JWT_PRIVATE_KEY:}
+    public-key: ${AIDLC_JWT_PUBLIC_KEY:}
+    key-id: ${AIDLC_JWT_KEY_ID:aidlc-1}
+    ttl: ${AIDLC_JWT_TTL:PT8H}
+  secrets:
+    backend: ${AIDLC_SECRETS_BACKEND:local}
+    vault:
+      uri: ${AIDLC_SECRETS_VAULT_URI:${VAULT_URI:http://localhost:8200}}
+      token: ${AIDLC_SECRETS_VAULT_TOKEN:${VAULT_TOKEN:}}
+    local:
+      directory: ${AIDLC_SECRETS_LOCAL_DIRECTORY:.secrets}
+      key: ${AIDLC_SECRETS_LOCAL_KEY:}
+  connections:
+    mode: ${AIDLC_CONNECTIONS_MODE:${AIDLC_INTEGRATIONS_MODE:fake}}
+    public-base-url: ${AIDLC_CONNECTIONS_PUBLIC_BASE_URL:http://localhost:8080}
+    atlassian:
+      client-id: ${ATLASSIAN_CLIENT_ID:}
+      client-secret: ${ATLASSIAN_CLIENT_SECRET:}
+    github:
+      client-id: ${GITHUB_APP_CLIENT_ID:}
+      client-secret: ${GITHUB_APP_CLIENT_SECRET:}
+  github:
+    webhook-secret: ${AIDLC_GITHUB_WEBHOOK_SECRET:}
+  temporal:
+    address: ${TEMPORAL_ADDRESS:localhost:7233}
+    namespace: ${TEMPORAL_NAMESPACE:default}
+  jobs:
+    sync-enabled: ${AIDLC_JOBS_SYNC_ENABLED:true}
+    sync-interval: PT10S
+  notification:
+    retry-delay: PT5S
+    max-retries: 5
 
 management:
   endpoints:

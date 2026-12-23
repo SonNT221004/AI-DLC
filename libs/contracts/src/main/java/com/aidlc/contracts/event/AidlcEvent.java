@@ -19,6 +19,7 @@ import java.time.Instant;
  * @param projectId   dự án
  * @param jobId       job
  * @param cycle       cycle của dự án
+ * @param requestedBy user đã start job (người nhận thông báo job.failed / job.blocked)
  * @param links       link tài liệu Confluence / Jira / PR
  * @param detail      thông tin thêm (lý do lỗi, lỗi bị BLOCKED) hoặc null
  * @param occurredAt  thời điểm xảy ra (thời gian workflow)
@@ -30,6 +31,7 @@ public record AidlcEvent(
         String projectId,
         String jobId,
         int cycle,
+        String requestedBy,
         JobLinks links,
         String detail,
         Instant occurredAt) {
