@@ -3,7 +3,7 @@ package com.aidlc.worker;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
-/** Temporal worker. Workflow và activity được đăng ký từ M4. */
+/** Temporal worker: workflow job AIDLC và activity (orchestrator, agent, Confluence/Jira, event). */
 @SpringBootApplication
 public class WorkerApplication {
 

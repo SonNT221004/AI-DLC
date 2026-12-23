@@ -13,6 +13,16 @@ dependencies {
     // Có web để lộ /actuator/health cho docker-compose healthcheck.
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
+    implementation("io.temporal:temporal-sdk")
+
+    testImplementation("io.temporal:temporal-testing")
+}
+
+// skills/ (stage-graph.json, SKILL.md, schema) đóng gói vào jar dưới classpath:skills/.
+tasks.named<ProcessResources>("processResources") {
+    from(rootProject.file("skills")) {
+        into("skills")
+    }
 }
 
 tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {

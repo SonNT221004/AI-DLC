@@ -71,14 +71,15 @@ class NotificationService {
     /**
      * Người nhận:
      * <ul>
-     *   <li>tài liệu cần duyệt / PR cần review → REVIEWER + ADMIN</li>
+     *   <li>tài liệu cần duyệt / PR cần review / nhắc duyệt → REVIEWER + ADMIN</li>
      *   <li>job lỗi → người start job + ADMIN</li>
      *   <li>job BLOCKED → người start job + REVIEWER + ADMIN</li>
      * </ul>
      */
     private List<MemberView> recipients(UUID orgId, AidlcEvent event) {
         Set<Role> roles = switch (event.type()) {
-            case REQUIREMENT_GATHERING_COMPLETED, DEVELOPMENT_COMPLETED, JOB_BLOCKED -> EnumSet.of(Role.REVIEWER, Role.ADMIN);
+            case REQUIREMENT_GATHERING_COMPLETED, DEVELOPMENT_COMPLETED, JOB_BLOCKED, APPROVAL_REMINDER ->
+                    EnumSet.of(Role.REVIEWER, Role.ADMIN);
             case JOB_FAILED -> EnumSet.of(Role.ADMIN);
         };
         boolean includeRequester = switch (event.type()) {

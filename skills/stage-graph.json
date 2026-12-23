@@ -1,0 +1,214 @@
+{
+  "version": 1,
+  "inputAliases": {},
+  "requirementGathering": [
+    {
+      "id": "0.1", "slug": "workspace-scaffold", "name": "Workspace Scaffold",
+      "kind": "CODE", "lead": "orchestrator",
+      "inputs": [],
+      "outputs": ["aidlc-docs/audit/audit.md", "aidlc-docs/record/input-documents.md"],
+      "after": []
+    },
+    {
+      "id": "0.2", "slug": "workspace-detection", "name": "Workspace Detection",
+      "kind": "CODE", "lead": "orchestrator",
+      "inputs": ["aidlc-docs/audit/audit.md"],
+      "outputs": ["aidlc-docs/workspace-detection.md"],
+      "after": ["0.1"]
+    },
+    {
+      "id": "0.3", "slug": "state-initialization", "name": "State Initialization",
+      "kind": "CODE", "lead": "orchestrator",
+      "inputs": ["aidlc-docs/workspace-detection.md", "stage-graph.json"],
+      "outputs": ["aidlc-docs/aidlc-state.md"],
+      "after": ["0.2"]
+    },
+    {
+      "id": "1.1", "slug": "intent-capture", "name": "Intent Capture",
+      "kind": "AGENT", "lead": "product",
+      "participants": [
+        {"role": "architect", "interaction": "PROVIDE_CONTEXT", "purpose": "bối cảnh kỹ thuật"},
+        {"role": "knowledge", "interaction": "PROVIDE_CONTEXT", "purpose": "tài liệu nội bộ, thuật ngữ"},
+        {"role": "product-lead", "interaction": "REVIEWER", "purpose": "chấm bản nháp trước cổng duyệt"}
+      ],
+      "inputs": ["aidlc-docs/record/input-documents.md", "aidlc-docs/aidlc-state.md"],
+      "outputs": ["aidlc-docs/ideation/intent-statement.md", "aidlc-docs/ideation/stakeholder-map.md"],
+      "after": ["0.3"],
+      "skill": "steps/1.1-intent-capture/SKILL.md"
+    },
+    {
+      "id": "1.2", "slug": "scope-definition", "name": "Scope Definition",
+      "kind": "AGENT", "lead": "product",
+      "inputs": ["aidlc-docs/ideation/intent-statement.md"],
+      "outputs": ["aidlc-docs/ideation/scope-document.md", "aidlc-docs/ideation/intent-backlog.md"],
+      "after": ["1.1"],
+      "skill": "steps/1.2-scope-definition/SKILL.md"
+    },
+    {
+      "id": "1.3", "slug": "rough-mockups", "name": "Rough Mockups",
+      "kind": "AGENT", "lead": "design",
+      "participants": [
+        {"role": "product", "interaction": "CROSS_CHECK", "purpose": "đối chiếu bản phác với ý định"},
+        {"role": "product-lead", "interaction": "REVIEWER", "purpose": "chấm bản phác"}
+      ],
+      "inputs": ["aidlc-docs/ideation/intent-statement.md", "aidlc-docs/ideation/scope-document.md", "aidlc-docs/ideation/intent-backlog.md"],
+      "outputs": ["aidlc-docs/ideation/wireframes.md", "aidlc-docs/ideation/user-flow.md"],
+      "after": ["1.2"],
+      "condition": {"var": "project.hasUi"},
+      "skill": "steps/1.3-rough-mockups/SKILL.md"
+    },
+    {
+      "id": "1.4", "slug": "approval-and-handoff", "name": "Approval and Handoff",
+      "kind": "AGENT", "lead": "product",
+      "participants": [
+        {"role": "product-lead", "interaction": "REVIEWER", "purpose": "kiểm tra ranh giới phase Ideation"}
+      ],
+      "inputs": [
+        "aidlc-docs/ideation/intent-statement.md", "aidlc-docs/ideation/stakeholder-map.md",
+        "aidlc-docs/ideation/scope-document.md", "aidlc-docs/ideation/intent-backlog.md",
+        "aidlc-docs/ideation/wireframes.md", "aidlc-docs/ideation/user-flow.md"
+      ],
+      "outputs": ["aidlc-docs/ideation/initiative-brief.md", "aidlc-docs/ideation/decision-log.md", "aidlc-docs/ideation/phase-check-ideation.md"],
+      "after": ["1.3"],
+      "skill": "steps/1.4-approval-and-handoff/SKILL.md"
+    },
+    {
+      "id": "2.1", "slug": "reverse-engineering", "name": "Reverse Engineering",
+      "kind": "AGENT", "lead": "developer",
+      "participants": [
+        {"role": "architect", "interaction": "PIPELINE", "purpose": "tổng hợp codekb từ developer-scan"}
+      ],
+      "inputs": ["aidlc-docs/aidlc-state.md", "aidlc-docs/workspace-detection.md"],
+      "outputs": [
+        "aidlc-docs/inception/developer-scan.md",
+        "aidlc-docs/codekb/business-overview.md", "aidlc-docs/codekb/architecture.md",
+        "aidlc-docs/codekb/code-structure.md", "aidlc-docs/codekb/api-documentation.md",
+        "aidlc-docs/codekb/component-inventory.md", "aidlc-docs/codekb/technology-stack.md",
+        "aidlc-docs/codekb/dependencies.md", "aidlc-docs/codekb/code-quality-assessment.md",
+        "aidlc-docs/codekb/reverse-engineering-timestamp.md"
+      ],
+      "after": ["1.4"],
+      "condition": {"var": "workspace.hasCode"},
+      "skill": "steps/2.1-reverse-engineering/SKILL.md"
+    },
+    {
+      "id": "2.2", "slug": "practices-discovery", "name": "Practices Discovery",
+      "kind": "AGENT", "lead": "architect",
+      "participants": [
+        {"role": "quality", "interaction": "DRAFT_FEEDBACK", "purpose": "cách kiểm thử của team"},
+        {"role": "developer", "interaction": "DRAFT_FEEDBACK", "purpose": "code style, quy ước code"},
+        {"role": "devsecops", "interaction": "DRAFT_FEEDBACK", "purpose": "bảo mật, tuân thủ, triển khai"}
+      ],
+      "inputs": ["aidlc-docs/aidlc-state.md", "aidlc-docs/codekb/architecture.md", "aidlc-docs/codekb/code-structure.md"],
+      "outputs": [
+        "aidlc-docs/inception/team-practices.md", "aidlc-docs/inception/discovered-rules.md", "aidlc-docs/inception/evidence.md",
+        "aidlc-docs/inception/contributions/2.2/quality.md", "aidlc-docs/inception/contributions/2.2/developer.md",
+        "aidlc-docs/inception/contributions/2.2/devsecops.md"
+      ],
+      "after": ["2.1"],
+      "condition": {"var": "flags.2.2"},
+      "skill": "steps/2.2-practices-discovery/SKILL.md"
+    },
+    {
+      "id": "2.3", "slug": "requirements-analysis", "name": "Requirements Analysis",
+      "kind": "AGENT", "lead": "product",
+      "participants": [
+        {"role": "knowledge", "interaction": "PROVIDE_CONTEXT", "purpose": "quy định, thuật ngữ nội bộ"},
+        {"role": "product-lead", "interaction": "REVIEWER", "purpose": "chấm độc lập requirements"}
+      ],
+      "inputs": [
+        "aidlc-docs/ideation/intent-statement.md", "aidlc-docs/ideation/scope-document.md",
+        "aidlc-docs/inception/team-practices.md", "aidlc-docs/codekb/architecture.md"
+      ],
+      "outputs": ["aidlc-docs/inception/requirements.md", "aidlc-docs/inception/traceability.json"],
+      "after": ["2.2"],
+      "reviewerModelMustDiffer": true,
+      "skill": "steps/2.3-requirements-analysis/SKILL.md"
+    },
+    {
+      "id": "2.4", "slug": "user-stories", "name": "User Stories",
+      "kind": "AGENT", "lead": "product",
+      "participants": [
+        {"role": "design", "interaction": "DRAFT_FEEDBACK", "purpose": "trải nghiệm người dùng"},
+        {"role": "developer", "interaction": "DRAFT_FEEDBACK", "purpose": "góc nhìn kỹ thuật"},
+        {"role": "quality", "interaction": "DRAFT_FEEDBACK", "purpose": "tiêu chí chấp nhận đo được"}
+      ],
+      "inputs": ["aidlc-docs/inception/requirements.md", "aidlc-docs/codekb/architecture.md"],
+      "outputs": [
+        "aidlc-docs/inception/stories.md", "aidlc-docs/inception/personas.md",
+        "aidlc-docs/inception/contributions/2.4/design.md", "aidlc-docs/inception/contributions/2.4/developer.md",
+        "aidlc-docs/inception/contributions/2.4/quality.md"
+      ],
+      "after": ["2.3"],
+      "condition": {"var": "flags.2.4"},
+      "skill": "steps/2.4-user-stories/SKILL.md"
+    },
+    {
+      "id": "2.5", "slug": "refined-mockups", "name": "Refined Mockups",
+      "kind": "AGENT", "lead": "design",
+      "participants": [
+        {"role": "product", "interaction": "CROSS_CHECK", "purpose": "đối chiếu thiết kế với story"}
+      ],
+      "inputs": ["aidlc-docs/ideation/wireframes.md", "aidlc-docs/inception/stories.md", "aidlc-docs/inception/requirements.md"],
+      "outputs": ["aidlc-docs/inception/mockups.md", "aidlc-docs/inception/interaction-spec.md", "aidlc-docs/inception/accessibility-checklist.md"],
+      "after": ["2.4"],
+      "condition": {"var": "project.hasUi"},
+      "skill": "steps/2.5-refined-mockups/SKILL.md"
+    },
+    {
+      "id": "2.6", "slug": "domain-design", "name": "Domain Design",
+      "kind": "AGENT", "lead": "architect",
+      "participants": [
+        {"role": "platform", "interaction": "PROVIDE_CONTEXT", "purpose": "ràng buộc nền tảng, hạ tầng"},
+        {"role": "design", "interaction": "PROVIDE_CONTEXT", "purpose": "cấu trúc thành phần UI"},
+        {"role": "data", "interaction": "PROVIDE_CONTEXT", "purpose": "mô hình dữ liệu, quyền riêng tư"}
+      ],
+      "inputs": [
+        "aidlc-docs/inception/requirements.md", "aidlc-docs/inception/stories.md",
+        "aidlc-docs/codekb/architecture.md", "aidlc-docs/codekb/component-inventory.md"
+      ],
+      "outputs": ["aidlc-docs/inception/components.md", "aidlc-docs/inception/decisions.md"],
+      "after": ["2.5"],
+      "condition": {"!": {"var": "project.modifyExistingOnly"}},
+      "skill": "steps/2.6-domain-design/SKILL.md"
+    },
+    {
+      "id": "2.7", "slug": "units-generation", "name": "Units Generation",
+      "kind": "AGENT", "lead": "architect",
+      "participants": [
+        {"role": "product", "interaction": "PROVIDE_CONTEXT", "purpose": "khả thi, ưu tiên khi chia unit"},
+        {"role": "architecture-reviewer", "interaction": "REVIEWER", "purpose": "chấm độc lập cách chia unit"}
+      ],
+      "inputs": [
+        "aidlc-docs/inception/components.md", "aidlc-docs/inception/decisions.md",
+        "aidlc-docs/inception/requirements.md", "aidlc-docs/inception/stories.md", "aidlc-docs/inception/mockups.md"
+      ],
+      "outputs": [
+        "aidlc-docs/inception/unit-of-work.md", "aidlc-docs/inception/unit-of-work-dependency.md",
+        "aidlc-docs/inception/unit-of-work-dependency.json", "aidlc-docs/inception/unit-of-work-story-map.md"
+      ],
+      "after": ["2.6"],
+      "reviewerModelMustDiffer": true,
+      "skill": "steps/2.7-units-generation/SKILL.md"
+    },
+    {
+      "id": "2.8", "slug": "contract-design", "name": "Contract Design",
+      "kind": "AGENT", "lead": "architect",
+      "participants": [
+        {"role": "platform", "interaction": "PROVIDE_CONTEXT", "purpose": "dịch vụ, giao thức sẵn có"}
+      ],
+      "inputs": [
+        "aidlc-docs/inception/unit-of-work.md", "aidlc-docs/inception/unit-of-work-dependency.md",
+        "aidlc-docs/inception/components.md", "aidlc-docs/inception/requirements.md"
+      ],
+      "outputs": ["aidlc-docs/inception/contract-summary.md", "aidlc-docs/inception/phase-check-inception.md"],
+      "after": ["2.7"],
+      "condition": {"!": {"and": [{"==": [{"var": "units.count"}, 1]}, {"!": {"var": "project.hasPublicApi"}}]}},
+      "skill": "steps/2.8-contract-design/SKILL.md"
+    }
+  ],
+  "construction": {
+    "perUnit": [],
+    "once": []
+  }
+}

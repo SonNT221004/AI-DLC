@@ -184,6 +184,7 @@ services:
       S3_ACCESS_KEY: aidlc
       S3_SECRET_KEY: aidlc-secret
       AIDLC_SECRETS_BACKEND: vault
+      AIDLC_STORAGE_BACKEND: s3
       AIDLC_INTEGRATIONS_MODE: fake
       AIDLC_FAKE_GITHUB_DIR: /data/fake-github
       AIDLC_FAKE_GITHUB_WEBHOOK_URL: http://backend:8081/api/webhooks/github

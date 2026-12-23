@@ -11,3 +11,4 @@ infra/data/
 
 # SecretStore local (dev): file token đã mã hóa + khóa dev
 .secrets/
+.storage/

@@ -33,6 +33,12 @@ final class NotificationComposer {
                             + (e.detail() == null ? "" : " (" + e.detail() + ")")
                             + ". Chọn chạy lại, đổi tuyến sửa hoặc dừng job trên web app.",
                     l.pullRequestUrl());
+            case APPROVAL_REMINDER -> "pull-request".equals(e.detail())
+                    ? msg(e, "Nhắc: Pull Request đang chờ review",
+                            "Job " + e.jobId() + " vẫn đang chờ review Pull Request.", l.pullRequestUrl())
+                    : msg(e, "Nhắc: tài liệu đang chờ duyệt",
+                            "Job " + e.jobId() + " vẫn đang chờ duyệt tài liệu Requirement Gathering.",
+                            l.confluencePages().isEmpty() ? null : l.confluencePages().values().stream().sorted().findFirst().orElse(null));
         };
     }
 

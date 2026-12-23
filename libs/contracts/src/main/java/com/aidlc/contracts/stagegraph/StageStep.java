@@ -63,6 +63,16 @@ public record StageStep(
         return kind == StepKind.AGENT;
     }
 
+    /** Đầu ra cho một unit: thay {@value #UNIT_PLACEHOLDER} bằng id unit (bước JOB: giữ nguyên). */
+    public List<String> outputsFor(String unitId) {
+        if (unitId == null) {
+            return outputs;
+        }
+        return outputs.stream().map(o -> o.replace(UNIT_PLACEHOLDER, unitId)).toList();
+    }
+
+    public static final String UNIT_PLACEHOLDER = "<unit-id>";
+
     /** Thư mục skill chuẩn: {@code steps/<id>-<slug>}. */
     public String skillDirectory() {
         return "steps/" + id + "-" + slug;

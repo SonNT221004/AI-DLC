@@ -128,3 +128,79 @@ Các nguồn: prompt (`Prompt-implement-AIDLC.md`), đề xuất kiến trúc (`
   - Ký/verify webhook chuyển vào `libs/contracts` (`GitHubWebhookSignature`) để backend và fake dùng chung; có test hợp đồng ở backend: webhook do fake sinh ra → đúng signal `reviewResult`.
 - **D-M3.7. Refresh token ở worker:** token còn dưới 2 phút thì refresh (Atlassian xoay vòng refresh token; GitHub App user token hết hạn sau 8 giờ) và ghi lại SecretStore. Cần client id/secret của OAuth app trong cấu hình worker; thiếu thì báo `UNAUTHORIZED` (kết nối lại). Khóa chống refresh đồng thời chỉ trong một process: chạy nhiều worker có thể làm một bên refresh thất bại (khi đó activity lỗi, kết nối lại).
 - **D-M3.8. Worker đọc cùng kho secret với backend** (compose: Vault), nên token backend lưu khi OAuth xong được worker dùng trực tiếp.
+
+## Workflow Requirement Gathering (M4)
+
+- **D-M4.1. Stage graph đọc qua activity** `loadStageGraph`, nên graph nằm trong history: sửa `stage-graph.json` không làm hỏng job đang chạy (replay vẫn thấy graph cũ). Thư mục `skills/` được đóng gói vào jar worker (`classpath:skills/`); `AIDLC_SKILLS_DIR` trỏ ra thư mục ngoài nếu cần.
+  - `skills/stage-graph.json` có đủ phần Requirement Gathering (0.1–2.8). Phần Construction để trống, M5 điền.
+  - `SKILL.md` và schema làm ở M7.
+- **D-M4.2. Vị trí file đầu ra** nằm dưới `aidlc-docs/`:
+  - `audit/`, `record/` cho giai đoạn 0;
+  - `ideation/` cho 1.x;
+  - `inception/` cho 2.x;
+  - `codekb/` cho 9 file của 2.1.
+  - Contribution của agent hỗ trợ: `inception/contributions/<bước>/<vai>.md`, để 2.2 và 2.4 không ghi đè lên nhau.
+  - 2.7 có thêm `unit-of-work-dependency.json` (bản máy đọc được của `.md`). Workflow lấy danh sách unit từ file này.
+- **D-M4.3. Biến điều kiện là một bảng phẳng:**
+  - `project.hasUi`, `project.modifyExistingOnly`, `project.hasPublicApi`, `project.type`;
+  - `flags.<bước>` (mặc định bật);
+  - sau 0.2: `workspace.type`, `workspace.detectedType`, `workspace.hasCode`;
+  - sau 2.7: `units.count`.
+
+  Điều kiện được đánh giá ngay trước khi chạy bước. Biến chưa có (gõ sai tên, hoặc dùng `units.count` trước 2.7) làm job FAILED, không âm thầm thành "false". Có test bảo đảm mọi điều kiện trong graph chỉ dùng biến đã biết.
+- **D-M4.4. Loại dự án do người dùng khai báo thắng kết quả quét.** Vì vậy `workspace.hasCode` (điều kiện của 2.1) bằng `workspace.type == BROWNFIELD`, tức loại dự án sau khi áp khai báo, chứ không phải kết quả quét thô.
+  - 0.2 clone base branch chỉ để đọc, rồi đoán tech stack từ manifest: Gradle/Maven, `package.json` (TS/JS, React/Vue/Angular/Svelte), `go.mod`, Python, Rust, .NET, Ruby, PHP. Không có manifest thì dùng `project.defaultTechStack`.
+  - 0.1 đọc các trang Confluence người dùng chỉ định vào `record/input-documents.md`. Trang không tồn tại hoặc không có quyền chỉ được ghi chú, không làm job lỗi.
+- **D-M4.5. Lưu file đầu ra trong ObjectStore** (`libs/shared`, `aidlc.storage.backend`):
+  - compose dùng `s3` (SeaweedFS); chạy ngoài compose mặc định `filesystem`; test dùng `memory`;
+  - key có dạng `jobs/<jobId>/v<n>/<path>`;
+  - workflow chỉ giữ tham chiếu (`ArtifactRef`: path, key, sha256, version), không giữ nội dung;
+  - nội dung giống bản trước thì giữ nguyên version. Nhờ vậy activity retry và vòng sửa không đổi nội dung không sinh phiên bản mới (cả trong DB backend lẫn trên Confluence).
+- **D-M4.6. Confluence: mỗi job một trang gốc** `AIDLC job <jobId>`, và mỗi file một trang con có title `<path> · <jobId>`.
+  - Title chứa jobId đầy đủ nên hai job không bao giờ ghi đè trang của nhau.
+  - File JSON được đặt trong code block.
+  - Mọi file trong workspace đều được đẩy lên, kể cả `aidlc-state.md` và `audit.md`.
+- **D-M4.7. Jira:**
+  - epic có khóa `<jobId>:epic`;
+  - mỗi unit một task, khóa `<jobId>:<unitId>`, gắn vào epic;
+  - mô tả có link Confluence;
+  - vòng sửa cập nhật đúng các issue đó, không tạo trùng.
+- **D-M4.8. Chờ duyệt tài liệu:**
+  - Mỗi `approvalReminderInterval` không có tín hiệu thì publish event mới `job.approval_reminder` (`detail = documents`). Backend gửi cho REVIEWER và ADMIN.
+  - Quá `approvalTimeout` thì job FAILED và có `job.failed`. Sau mỗi lần sửa theo góp ý, mốc hết hạn tính lại từ đầu.
+  - Lệnh duyệt chỉ được nhận khi đang chờ duyệt và đúng `documentRevision` hiện tại; lệnh duyệt bản cũ bị bỏ qua.
+  - Góp ý đến trong lúc đang sửa được xếp hàng. Góp ý được xử lý trước lệnh duyệt nếu cả hai cùng chờ.
+- **D-M4.9. Góp ý:**
+  - `targetSteps` rỗng nghĩa là mọi bước agent đã chạy.
+  - Bước phía sau được tính theo quan hệ file input/output.
+  - Chỉ chạy lại bước AGENT; giai đoạn 0 không chạy lại. Mọi bước chạy lại đều nhận nội dung góp ý.
+  - Điều kiện được đánh giá lại; ví dụ 2.7 đổi số unit thì 2.8 có thể đổi giữa chạy và bỏ qua.
+  - Sau đó tăng `documentRevision`, đẩy lại Confluence và Jira, rồi publish `requirement_gathering.completed` với `eventId` thứ tự mới (`...:2`).
+- **D-M4.10. Hủy:**
+  - Signal `cancel` hủy CancellationScope chính. Bước đang chạy bị bỏ, workflow không chờ: activity hiện chưa gửi heartbeat nên nó vẫn chạy nốt ở worker, nhưng kết quả bị bỏ. Runner thật nên gửi heartbeat để dừng sớm.
+  - Dọn dẹp (ghi audit và `aidlc-state.md`) chạy trong detached scope.
+  - Lệnh hủy từ Temporal UI được xử lý giống signal `cancel`.
+  - Trang Confluence và issue Jira đã tạo được giữ lại, không xóa.
+- **D-M4.11. Lỗi:**
+  - Activity lỗi (sau khi hết lượt retry, hoặc lỗi non-retryable) thì job FAILED và có `job.failed` (`detail` là lý do).
+  - Retry theo nhóm activity:
+
+    | Nhóm | Số lần | Timeout |
+    | --- | --- | --- |
+    | orchestrator | 5 | 5 phút |
+    | agent | 3 | 30 phút |
+    | Confluence/Jira | 10 | 10 phút, heartbeat mỗi trang |
+    | event | 20 | 30 giây |
+
+  - Lỗi không retry:
+    - cấu hình thiếu (space, project Jira): `CONFIG`;
+    - graph sai: `INVALID_GRAPH`;
+    - integration sai quyền hoặc chưa kết nối (D-M3.2);
+    - `AgentException(retryable=false)`.
+- **D-M4.12. Kiểm tra output của agent:** agent phải ghi đúng và đủ danh sách output khai báo, ghi thêm file khác là lỗi. File unit của 2.7 phải parse được: có ít nhất một unit, id duy nhất, phụ thuộc tồn tại và không có vòng. Output sai được retry như lỗi tạm thời (agent thật có thể lần sau làm đúng).
+- **D-M4.13. `AgentRunner` tối thiểu có ngay ở M4** (`libs/agent-contracts`): `AgentRunner`, `AgentRequest`, `AgentWorkspace`, `AgentResult`, `AgentException`, và `StubAgentRunner` sinh nội dung tất định (mặc định 2 unit, unit-2 phụ thuộc unit-1, đổi bằng `AIDLC_STUB_UNIT_COUNT`). M7 bổ sung SandboxClient, LlmGatewayClient, McpToolRegistry, output đúng schema và `failurePlan`.
+- **D-M4.14. Phần còn để mốc sau:**
+  - Event vẫn chỉ ghi log (`LoggingEventActivities`); RabbitMQ publisher làm ở M6. Trên compose vì vậy chưa có notification từ workflow.
+  - Sau khi duyệt, job ở `CONSTRUCTION` tới khi bị hủy, vì Construction làm ở M5. `reviewResult` và `resolveBlocked` lúc này bị bỏ qua.
+  - 2.8 bị bỏ qua thì chưa có `phase-check-inception.md`. Tài liệu yêu cầu kiểm tra chạy sau 2.7; việc này để M5 làm cùng LOCK.
+- **D-M4.15. Sửa lỗi M3:** `GitWorkspace.checkout` báo "Ref main already exists" khi checkout chính nhánh mặc định (clone đã tạo branch local). Đã thêm test.

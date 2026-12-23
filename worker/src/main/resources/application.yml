@@ -6,6 +6,24 @@ spring:
     name: aidlc-worker
 
 aidlc:
+  worker:
+    enabled: ${AIDLC_WORKER_ENABLED:true}
+    # Rỗng = dùng skills/ đóng gói trong jar.
+    skills-directory: ${AIDLC_SKILLS_DIR:}
+    work-directory: ${AIDLC_WORK_DIR:${java.io.tmpdir}/aidlc-work}
+    stub-unit-count: ${AIDLC_STUB_UNIT_COUNT:2}
+    temporal:
+      address: ${TEMPORAL_ADDRESS:localhost:7233}
+      namespace: ${TEMPORAL_NAMESPACE:default}
+  # File đầu ra của agent. Compose: S3 (SeaweedFS); chạy ngoài compose: thư mục .storage.
+  storage:
+    backend: ${AIDLC_STORAGE_BACKEND:filesystem}
+    directory: ${AIDLC_STORAGE_DIR:.storage}
+    s3:
+      endpoint: ${S3_ENDPOINT:}
+      access-key: ${S3_ACCESS_KEY:}
+      secret-key: ${S3_SECRET_KEY:}
+      bucket: ${S3_BUCKET:aidlc-artifacts}
   # Phải trỏ cùng kho secret với backend: worker đọc token OAuth backend đã lưu.
   secrets:
     backend: ${AIDLC_SECRETS_BACKEND:local}

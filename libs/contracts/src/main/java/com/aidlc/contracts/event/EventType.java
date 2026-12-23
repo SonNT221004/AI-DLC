@@ -13,7 +13,9 @@ public enum EventType {
     /** Job lỗi không phục hồi hoặc hết thời gian chờ duyệt. */
     JOB_FAILED("job.failed"),
     /** FIX vượt số lượt cho cùng một lỗi; cần con người (Human Ask). */
-    JOB_BLOCKED("job.blocked");
+    JOB_BLOCKED("job.blocked"),
+    /** Nhắc người duyệt khi đang chờ duyệt tài liệu hoặc review PR quá một chu kỳ nhắc ({@code detail}: documents | pull-request). */
+    APPROVAL_REMINDER("job.approval_reminder");
 
     private final String routingKey;
 

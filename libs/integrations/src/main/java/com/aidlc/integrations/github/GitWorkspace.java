@@ -63,7 +63,10 @@ public final class GitWorkspace implements AutoCloseable {
                     .setNoCheckout(true)
                     .call();
             var repo = git.getRepository();
-            if (repo.findRef(Constants.R_REMOTES + "origin/" + branch) != null) {
+            if (repo.findRef(Constants.R_HEADS + branch) != null) {
+                // Clone đã tạo sẵn branch local cho nhánh mặc định của remote.
+                git.checkout().setName(branch).call();
+            } else if (repo.findRef(Constants.R_REMOTES + "origin/" + branch) != null) {
                 git.checkout().setCreateBranch(true).setName(branch).setStartPoint("origin/" + branch).call();
             } else if (repo.findRef(Constants.R_REMOTES + "origin/" + baseBranch) != null) {
                 git.checkout().setCreateBranch(true).setName(branch).setStartPoint("origin/" + baseBranch).call();

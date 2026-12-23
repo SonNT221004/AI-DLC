@@ -1,1 +1,2 @@
 com.aidlc.shared.secrets.SecretStoreAutoConfiguration
+com.aidlc.shared.storage.ObjectStoreAutoConfiguration

@@ -1,0 +1,83 @@
+package com.aidlc.worker.config;
+
+import com.aidlc.contracts.workflow.AidlcJobWorkflow;
+import com.aidlc.worker.activity.AgentActivities;
+import com.aidlc.worker.activity.EventActivities;
+import com.aidlc.worker.activity.LoggingEventActivities;
+import com.aidlc.worker.activity.OrchestratorActivities;
+import com.aidlc.worker.activity.PublishActivities;
+import com.aidlc.worker.workflow.AidlcJobWorkflowImpl;
+import io.temporal.client.WorkflowClient;
+import io.temporal.client.WorkflowClientOptions;
+import io.temporal.serviceclient.WorkflowServiceStubs;
+import io.temporal.serviceclient.WorkflowServiceStubsOptions;
+import io.temporal.worker.Worker;
+import io.temporal.worker.WorkerFactory;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.event.EventListener;
+
+/** Kết nối Temporal, đăng ký workflow + activity trên task queue {@value AidlcJobWorkflow#TASK_QUEUE}. */
+@Configuration
+@EnableConfigurationProperties(WorkerProperties.class)
+public class TemporalWorkerConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(TemporalWorkerConfig.class);
+
+    /** M6 thay bằng publisher RabbitMQ. */
+    @Bean
+    @ConditionalOnMissingBean(EventActivities.class)
+    EventActivities eventActivities() {
+        return new LoggingEventActivities();
+    }
+
+    /** Đăng ký mọi workflow/activity của AIDLC lên một worker. Dùng chung cho app và test. */
+    public static void register(Worker worker, OrchestratorActivities orchestrator, AgentActivities agents,
+            PublishActivities publisher, EventActivities events) {
+        worker.registerWorkflowImplementationTypes(AidlcJobWorkflowImpl.class);
+        worker.registerActivitiesImplementations(orchestrator, agents, publisher, events);
+    }
+
+    @Configuration
+    @ConditionalOnProperty(name = "aidlc.worker.enabled", havingValue = "true", matchIfMissing = true)
+    static class Runtime {
+
+        @Bean(destroyMethod = "shutdown")
+        WorkflowServiceStubs workflowServiceStubs(WorkerProperties props) {
+            // Kết nối lazy: worker khởi động được khi Temporal chưa sẵn sàng, poll sẽ tự thử lại.
+            return WorkflowServiceStubs.newServiceStubs(WorkflowServiceStubsOptions.newBuilder()
+                    .setTarget(props.temporal().address())
+                    .build());
+        }
+
+        @Bean
+        WorkflowClient workflowClient(WorkflowServiceStubs stubs, WorkerProperties props) {
+            return WorkflowClient.newInstance(stubs, WorkflowClientOptions.newBuilder()
+                    .setNamespace(props.temporal().namespace())
+                    .build());
+        }
+
+        @Bean(destroyMethod = "shutdown")
+        WorkerFactory workerFactory(WorkflowClient client, OrchestratorActivities orchestrator, AgentActivities agents,
+                PublishActivities publisher, EventActivities events) {
+            WorkerFactory factory = WorkerFactory.newInstance(client);
+            register(factory.newWorker(AidlcJobWorkflow.TASK_QUEUE), orchestrator, agents, publisher, events);
+            return factory;
+        }
+
+        @EventListener(ApplicationReadyEvent.class)
+        void start(ApplicationReadyEvent event) {
+            WorkerFactory factory = event.getApplicationContext().getBean(WorkerFactory.class);
+            WorkerProperties props = event.getApplicationContext().getBean(WorkerProperties.class);
+            factory.start();
+            log.info("Temporal worker started: {} namespace={} taskQueue={}", props.temporal().address(),
+                    props.temporal().namespace(), AidlcJobWorkflow.TASK_QUEUE);
+        }
+    }
+}

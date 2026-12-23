@@ -87,6 +87,16 @@ class FakeGitHubAndWorkspaceTest {
         }
     }
 
+    /** Checkout chính nhánh mặc định (bước 0.2 quét repo): clone đã có branch local. */
+    @Test
+    void checkoutOfDefaultBranchItself() throws Exception {
+        try (GitWorkspace ws = GitWorkspace.checkout(github.remote(REPO), "main", "main", tmp.resolve("base"))) {
+            assertThat(ws.branch()).isEqualTo("main");
+            assertThat(ws.head()).isPresent();
+            assertThat(ws.dir().resolve("README.md")).exists();
+        }
+    }
+
     @Test
     void checkoutRefusesNonEmptyDirectory() throws Exception {
         Files.createDirectories(tmp.resolve("busy"));
