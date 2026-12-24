@@ -3,7 +3,6 @@ package com.aidlc.worker.config;
 import com.aidlc.contracts.workflow.AidlcJobWorkflow;
 import com.aidlc.worker.activity.AgentActivities;
 import com.aidlc.worker.activity.EventActivities;
-import com.aidlc.worker.activity.LoggingEventActivities;
 import com.aidlc.worker.activity.OrchestratorActivities;
 import com.aidlc.worker.activity.PublishActivities;
 import com.aidlc.worker.construction.ConstructionActivities;
@@ -17,7 +16,6 @@ import io.temporal.worker.Worker;
 import io.temporal.worker.WorkerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -31,13 +29,6 @@ import org.springframework.context.event.EventListener;
 public class TemporalWorkerConfig {
 
     private static final Logger log = LoggerFactory.getLogger(TemporalWorkerConfig.class);
-
-    /** M6 thay bằng publisher RabbitMQ. */
-    @Bean
-    @ConditionalOnMissingBean(EventActivities.class)
-    EventActivities eventActivities() {
-        return new LoggingEventActivities();
-    }
 
     /** Đăng ký mọi workflow/activity của AIDLC lên một worker. Dùng chung cho app và test. */
     public static void register(Worker worker, OrchestratorActivities orchestrator, AgentActivities agents,

@@ -300,6 +300,7 @@ class RequirementGatheringWorkflowTest {
         try (var h = new WorkflowTestHarness(dir)) {
             AidlcJobWorkflow wf = h.start(input("job-10"));
             JobStatus before = awaitStatus(wf, st -> st.state() == JobState.AWAITING_DOCUMENT_APPROVAL);
+            h.awaitEvent(EventType.REQUIREMENT_GATHERING_COMPLETED);
 
             h.restartWorker(new StubAgentRunner());
 

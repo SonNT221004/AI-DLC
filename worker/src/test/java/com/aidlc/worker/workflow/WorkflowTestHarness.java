@@ -41,22 +41,33 @@ final class WorkflowTestHarness implements AutoCloseable {
     static final String ORG = "org-1";
     static final RepositoryRef REPO = new RepositoryRef("acme", "shop", "main");
 
-    final TestWorkflowEnvironment env = TestWorkflowEnvironment.newInstance();
+    /**
+     * Không cache workflow (không sticky queue): mỗi workflow task replay lại từ history, nên mọi test đều kiểm tra
+     * tính tất định (kể cả sau {@link #restartWorker}, D-M6.7).
+     */
+    static final io.temporal.worker.WorkerFactoryOptions FACTORY_OPTIONS = io.temporal.worker.WorkerFactoryOptions.newBuilder()
+            .setWorkflowCacheSize(0)
+            .build();
+
+    final TestWorkflowEnvironment env = TestWorkflowEnvironment.newInstance(
+            io.temporal.testing.TestEnvironmentOptions.newBuilder().setWorkerFactoryOptions(FACTORY_OPTIONS).build());
     final IntegrationClients integrations;
     final InMemoryObjectStore store = new InMemoryObjectStore();
     final JobFiles files = new JobFiles(store);
     final List<AidlcEvent> events = new CopyOnWriteArrayList<>();
+    /** eventId của mọi lần gọi publish (kể cả lần lỗi). */
+    final List<String> eventAttempts = new CopyOnWriteArrayList<>();
+    /** Số lần publish tới sẽ lỗi (giả lập broker sập); âm = lỗi mãi. */
+    final java.util.concurrent.atomic.AtomicInteger eventFailures = new java.util.concurrent.atomic.AtomicInteger();
     private final WorkerProperties props;
-    private AgentRunner runner;
-    private WorkerFactory factory;
+    private volatile AgentRunner runner;
 
     WorkflowTestHarness(Path dir, AgentRunner runner) {
         this.runner = runner;
         this.integrations = new IntegrationClients(new IntegrationsProperties("fake", null, null, null,
                 new IntegrationsProperties.Fake(dir.resolve("fake-github"), null, null, null, null)), null, null, WebhookSink.NONE);
         this.props = new WorkerProperties(true, null, dir.resolve("work"), 2, null, null);
-        this.factory = env.getWorkerFactory();
-        register(factory);
+        register(env.getWorkerFactory());
         env.start();
     }
 
@@ -66,20 +77,54 @@ final class WorkflowTestHarness implements AutoCloseable {
 
     private void register(WorkerFactory f) {
         Worker worker = f.newWorker(AidlcJobWorkflow.TASK_QUEUE);
-        EventActivities recorder = events::add;
+        EventActivities recorder = e -> {
+            eventAttempts.add(e.eventId());
+            if (eventFailures.getAndUpdate(n -> n > 0 ? n - 1 : n) != 0) {
+                throw new IllegalStateException("broker unavailable (simulated)");
+            }
+            events.add(e);
+        };
         TemporalWorkerConfig.register(worker, new OrchestratorActivitiesImpl(props, files, integrations),
-                new AgentActivitiesImpl(runner, files), new PublishActivitiesImpl(integrations, files), recorder,
+                new AgentActivitiesImpl((request, ws) -> runner.run(request, ws), files),
+                new PublishActivitiesImpl(integrations, files), recorder,
                 new ConstructionActivitiesImpl(props, files, integrations));
     }
 
-    /** Dừng worker hiện tại và chạy worker mới (cache workflow trống → phải replay history). */
+    /**
+     * Chờ event loại {@code type} được publish. Workflow đặt state chờ duyệt trước khi ghi tiến độ và publish,
+     * nên test "restart khi đang chờ người" chờ event để chắc workflow đã rảnh (chỉ còn chờ timer/signal).
+     */
+    void awaitEvent(com.aidlc.contracts.event.EventType type) {
+        long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
+        while (events.stream().noneMatch(e -> e.type() == type)) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("event " + type + " not published; events: " + events);
+            }
+            pause(50);
+        }
+        // Workflow task sau khi activity xong (bắt đầu timer chờ) cần một chút để hoàn tất.
+        pause(300);
+    }
+
+    private static void pause(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * "Restart" worker: đổi agent runner; mọi workflow task sau đó vẫn được dựng lại từ đầu bằng replay history
+     * (worker không cache, xem {@link #FACTORY_OPTIONS}), giống hệt worker vừa khởi động.
+     *
+     * <p>Không tạo WorkerFactory thứ hai: test server in-process luôn giao task/query cho long-poll cũ nhất. Poll của
+     * worker đã {@code shutdownNow} vẫn nhận task và giữ ~60 giây; worker đã {@code suspendPolling} nhận rồi không
+     * xử lý. Cả hai cách đều làm test lỗi không ổn định (D-M6.7). Kill process worker thật kiểm tra trên compose (M9).
+     */
     void restartWorker(AgentRunner newRunner) {
-        factory.shutdownNow();
-        factory.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS);
         this.runner = newRunner;
-        factory = WorkerFactory.newInstance(env.getWorkflowClient());
-        register(factory);
-        factory.start();
     }
 
     WorkflowClient client() {
@@ -112,7 +157,8 @@ final class WorkflowTestHarness implements AutoCloseable {
             try {
                 last = wf.getStatus();
             } catch (io.temporal.client.WorkflowServiceException e) {
-                // Ngay sau khi đổi worker, query có thể hết hạn khi server còn chờ sticky queue của worker cũ.
+                // Query hết hạn (10 giây) khi không worker nào trả lời kịp: hỏi lại.
+                pause(200);
                 continue;
             }
             if (condition.test(last)) {
@@ -121,12 +167,7 @@ final class WorkflowTestHarness implements AutoCloseable {
             if (last.state().isTerminal()) {
                 throw new AssertionError("job ended before condition was reached: " + last);
             }
-            try {
-                Thread.sleep(50);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(e);
-            }
+            pause(50);
         }
         throw new AssertionError("condition not reached; last status: " + last);
     }
@@ -150,6 +191,11 @@ final class WorkflowTestHarness implements AutoCloseable {
 
     @Override
     public void close() {
+        // Chờ activity đang chạy (vd. push JGit sau khi job bị hủy) xong trước khi JUnit xóa @TempDir:
+        // trên Windows file pack đang mở thì không xóa được.
+        WorkerFactory factory = env.getWorkerFactory();
+        factory.shutdown();
+        factory.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS);
         env.close();
     }
 }

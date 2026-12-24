@@ -374,6 +374,7 @@ class ConstructionWorkflowTest {
         try (var h = new WorkflowTestHarness(dir, stub())) {
             AidlcJobWorkflow wf = h.start(input("job-c10"));
             JobStatus before = toPullRequest(wf);
+            h.awaitEvent(com.aidlc.contracts.event.EventType.DEVELOPMENT_COMPLETED);
             h.restartWorker(stub());
             assertThat(awaitStatus(wf, st -> true).units()).isEqualTo(before.units());
             wf.reviewResult(review(ReviewDecision.CHANGES_REQUESTED, ReviewRoute.CODE, List.of("unit-2"), "r1"));

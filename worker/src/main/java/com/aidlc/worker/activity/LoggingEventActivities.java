@@ -4,10 +4,7 @@ import com.aidlc.contracts.event.AidlcEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Publisher tạm ở M4: chỉ ghi log. M6 thay bằng publisher RabbitMQ (publisher confirms,
- * {@code messageId = eventId}).
- */
+/** Publisher chỉ ghi log ({@code aidlc.events.publisher=log}): chạy worker không có RabbitMQ. */
 public class LoggingEventActivities implements EventActivities {
 
     private static final Logger log = LoggerFactory.getLogger(LoggingEventActivities.class);

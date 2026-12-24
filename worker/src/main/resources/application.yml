@@ -4,6 +4,16 @@ server:
 spring:
   application:
     name: aidlc-worker
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:aidlc}
+    password: ${RABBITMQ_PASSWORD:aidlc}
+    # Broker xác nhận (ack/nack) từng message; message không vào được queue nào thì bị trả về (mandatory).
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
 
 aidlc:
   worker:
@@ -17,6 +27,10 @@ aidlc:
     temporal:
       address: ${TEMPORAL_ADDRESS:localhost:7233}
       namespace: ${TEMPORAL_NAMESPACE:default}
+  events:
+    # rabbit: publish lên RabbitMQ (mặc định); log: chỉ ghi log (chạy worker không có broker).
+    publisher: ${AIDLC_EVENTS_PUBLISHER:rabbit}
+    confirm-timeout: ${AIDLC_EVENTS_CONFIRM_TIMEOUT:10s}
   # File đầu ra của agent. Compose: S3 (SeaweedFS); chạy ngoài compose: thư mục .storage.
   storage:
     backend: ${AIDLC_STORAGE_BACKEND:filesystem}

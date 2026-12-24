@@ -82,7 +82,7 @@ Các nguồn: prompt (`Prompt-implement-AIDLC.md`), đề xuất kiến trúc (`
   - Lỗi xử lý: reject → `aidlc.events.dlx` → `notification.events.retry` (TTL 5 giây) → quay lại queue chính.
   - Quá 5 lần (đếm theo header `x-death`): consumer gửi message vào `notification.events.dlq` rồi ack. Payload không đọc được vào DLQ ngay.
   - Idempotent: ghi `processed_message` (`ON CONFLICT DO NOTHING`) cùng transaction với việc tạo notification; lỗi thì rollback cả hai.
-  - M6 còn phía publisher ở worker.
+  - Phía publisher ở worker làm ở M6 (D-M6.1).
 - **D-M2.11. Người nhận thông báo:**
   - `requirement_gathering.completed`, `development.completed` → REVIEWER + ADMIN;
   - `job.failed` → người start + ADMIN;
@@ -200,7 +200,7 @@ Các nguồn: prompt (`Prompt-implement-AIDLC.md`), đề xuất kiến trúc (`
 - **D-M4.12. Kiểm tra output của agent:** agent phải ghi đúng và đủ danh sách output khai báo, ghi thêm file khác là lỗi. File unit của 2.7 phải parse được: có ít nhất một unit, id duy nhất, phụ thuộc tồn tại và không có vòng. Output sai được retry như lỗi tạm thời (agent thật có thể lần sau làm đúng).
 - **D-M4.13. `AgentRunner` tối thiểu có ngay ở M4** (`libs/agent-contracts`): `AgentRunner`, `AgentRequest`, `AgentWorkspace`, `AgentResult`, `AgentException`, và `StubAgentRunner` sinh nội dung tất định (mặc định 2 unit, unit-2 phụ thuộc unit-1, đổi bằng `AIDLC_STUB_UNIT_COUNT`). M7 bổ sung SandboxClient, LlmGatewayClient, McpToolRegistry, output đúng schema và `failurePlan`.
 - **D-M4.14. Phần còn để mốc sau:**
-  - Event vẫn chỉ ghi log (`LoggingEventActivities`); RabbitMQ publisher làm ở M6. Trên compose vì vậy chưa có notification từ workflow.
+  - Event vẫn chỉ ghi log (`LoggingEventActivities`); RabbitMQ publisher làm ở M6 (đã làm, D-M6.1).
   - Sau khi duyệt, job ở `CONSTRUCTION` tới khi bị hủy, vì Construction làm ở M5. `reviewResult` và `resolveBlocked` lúc này bị bỏ qua.
   - 2.8 bị bỏ qua thì chưa có `phase-check-inception.md`. Tài liệu yêu cầu kiểm tra chạy sau 2.7; việc này để M5 làm cùng LOCK.
 - **D-M4.15. Sửa lỗi M3:** `GitWorkspace.checkout` báo "Ref main already exists" khi checkout chính nhánh mặc định (clone đã tạo branch local). Đã thêm test.
@@ -281,3 +281,33 @@ Các nguồn: prompt (`Prompt-implement-AIDLC.md`), đề xuất kiến trúc (`
   - Lịch sử job sắp theo cột `seq` (migration `project/V2`) thay vì `at`, vì đồng hồ VM Docker Desktop/WSL2 có thể nhảy lùi.
 - **D-M5.18. History cũ không replay được.** Workflow M4 còn mở trên Temporal (nếu có) không replay được với code mới, vì đã thêm bước 2.8c và có lệnh mới sau khi duyệt. Đây là môi trường dev: hủy job cũ hoặc xóa volume Temporal. Khi có job thật thì đổi workflow phải dùng `Workflow.getVersion`.
 - **D-M5.19. Test workflow không dùng `getResult()` không giới hạn.** Trên server test time-skipping, long-poll đôi khi bỏ lỡ event hoàn tất và chờ mãi, dù workflow đã xong. Lỗi này làm build treo 23 phút. Giờ test gọi `WorkflowTestHarness.result(wf)`: chờ từng khoảng 10 giây, mỗi lần đọc lại history, tối đa 120 giây.
+
+## RabbitMQ phía worker (M6)
+
+- **D-M6.1. `RabbitEventActivities`** publish lên `aidlc.events`, routing key là loại event:
+  - `message-id = eventId` (tất định, D-M1): activity retry hoặc broker giao lại đều mang cùng id, consumer bỏ bản trùng (D-M2.10);
+  - message persistent, content-type JSON (UTF-8), `type` = routing key, `app-id = aidlc-worker`, `timestamp` = thời điểm xảy ra, header `x-aidlc-schema-version`.
+- **D-M6.2. Chỉ coi là đã publish khi broker ack.** Cấu hình: publisher confirms `correlated`, `publisher-returns`, template `mandatory`. Các trường hợp ném lỗi để Temporal retry activity:
+  - broker nack;
+  - không có confirm trong `aidlc.events.confirm-timeout` (mặc định 10 giây);
+  - mất kết nối;
+  - message bị trả về vì không queue nào bind routing key đó, tức consumer chưa khai báo topology. Nhờ đó event không mất âm thầm.
+
+  Lỗi serialize thì không retry (`EVENT_SERIALIZATION`).
+- **D-M6.3. Topology:** worker chỉ khai báo exchange (cùng tham số với backend). Queue, retry và DLQ vẫn do consumer sở hữu (D-M2.10). Queue `notification.events` durable, nên khi backend dừng, event vẫn nằm chờ và được xử lý khi backend chạy lại.
+- **D-M6.4. Không publish được thì job vẫn chạy.** Activity `publishEvent` retry tối đa 1 giờ (`ActivityPolicies.EVENTS`, backoff tới 1 phút). Hết hạn thì workflow ghi audit `EVENT_NOT_PUBLISHED` và đi tiếp, vì thông báo không đáng để làm hỏng job. Trong thời gian retry, workflow đứng ở bước publish; signal vẫn được nhận và xử lý sau.
+- **D-M6.5. `aidlc.events.publisher=rabbit|log`** (env `AIDLC_EVENTS_PUBLISHER`), mặc định `rabbit`. `log` dùng khi chạy worker không có broker. Worker khởi động không cần broker (kết nối lazy); khi đó `/actuator/health` báo RabbitMQ DOWN.
+- **D-M6.6. Kiểm thử:**
+  - `RabbitEventActivitiesIT` (Testcontainers): message đúng id, header và payload, đọc lại được thành `AidlcEvent`; routing key không có queue → lỗi; broker không chạy → lỗi.
+  - `EventPublishingWorkflowTest`: lỗi tạm thời → retry cùng `eventId`; lỗi quá 1 giờ → audit, job tiếp tục.
+  - Chống trùng phía consumer đã có test từ M2 (`NotificationMessagingIT`).
+  - `scripts/smoke-m6.sh` chạy end-to-end trên compose: worker → RabbitMQ → notification; gửi trùng qua management API không tạo thêm; backend dừng thì event chờ trong queue rồi được xử lý khi bật lại.
+- **D-M6.7. Test harness của workflow không còn lỗi không ổn định.** Hai test "worker restart" (`RequirementGatheringWorkflowTest`, `ConstructionWorkflowTest`) đã lỗi không ổn định từ M4/M5: chạy lại trên code M5 lỗi 2 trên 3 lần. Nguyên nhân: test server in-process của Temporal luôn giao task và query cho long-poll cũ nhất. Poll của worker đã `shutdownNow` vẫn nhận task và giữ khoảng 60 giây, còn worker đã `suspendPolling` nhận task rồi không xử lý. Cách sửa:
+  - worker của harness chạy **không cache** (`workflowCacheSize = 0`): mỗi workflow task replay lại từ history, nên mọi test workflow đều kiểm tra tính tất định;
+  - "restart" trong test chỉ đổi agent runner trên cùng worker. Vì không có cache, trạng thái vẫn được dựng lại bằng replay như worker mới. Kill process worker thật để M9 kiểm tra (`scripts/kill-worker-test.sh` trên compose);
+  - `close()` tắt worker nhẹ nhàng và chờ activity đang chạy xong. Trên Windows, file pack JGit đang mở làm JUnit không xóa được `@TempDir`.
+- **D-M6.8. Activity không heartbeat dùng kiểu hủy `ABANDON`** (ORCHESTRATOR, CONSTRUCTION, AGENT, EVENTS); PUBLISH có heartbeat nên giữ `TRY_CANCEL`.
+  - Activity không heartbeat không nhận được yêu cầu hủy: dù `TRY_CANCEL` hay `ABANDON`, activity vẫn chạy tới xong và kết quả bị bỏ. Hành vi khi hủy job không đổi.
+  - Với `TRY_CANCEL`, nếu yêu cầu hủy đến đúng lúc activity vừa xong, test server của Temporal từ chối workflow task (`ACTIVITY_UNKNOWN`) và workflow kẹt. Đây là nguyên nhân thật của lần build treo 23 phút ở M5, xảy ra khi hủy job ngay sau `AWAITING_PR_REVIEW`. Server thật thì thử lại workflow task được.
+  - M7: khi agent runtime thật heartbeat, AGENT chuyển lại `TRY_CANCEL` để dừng được agent đang chạy.
+  - Workflow cũ đã hủy giữa activity không replay được với cài đặt mới (môi trường dev, D-M5.18).

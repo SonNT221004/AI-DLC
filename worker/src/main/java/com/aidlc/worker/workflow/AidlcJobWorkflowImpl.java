@@ -49,6 +49,7 @@ import com.aidlc.worker.stagegraph.ConditionEvaluator;
 import com.aidlc.worker.stagegraph.Facts;
 import com.aidlc.worker.stagegraph.UnitSpec;
 import io.temporal.api.enums.v1.ParentClosePolicy;
+import io.temporal.failure.ActivityFailure;
 import io.temporal.failure.ApplicationFailure;
 import io.temporal.failure.CanceledFailure;
 import io.temporal.failure.TemporalFailure;
@@ -750,8 +751,18 @@ public class AidlcJobWorkflowImpl implements AidlcJobWorkflow {
 
     private void publishEvent(EventType type, String detail) {
         int seq = eventSequence.merge(type, 1, Integer::sum);
-        events.publishEvent(new AidlcEvent(AidlcEvent.deterministicId(input.jobId(), type, seq), type, input.orgId(),
-                input.projectId(), input.jobId(), input.cycle(), input.requestedBy(), links, detail, now()));
+        String eventId = AidlcEvent.deterministicId(input.jobId(), type, seq);
+        try {
+            events.publishEvent(new AidlcEvent(eventId, type, input.orgId(), input.projectId(), input.jobId(),
+                    input.cycle(), input.requestedBy(), links, detail, now()));
+        } catch (ActivityFailure e) {
+            if (isCancellation(e)) {
+                throw e;
+            }
+            // Thông báo không được làm hỏng job: đã thử lại 1 giờ (ActivityPolicies.EVENTS), ghi lại rồi chạy tiếp.
+            log.error("event {} not published: {}", eventId, describe(e));
+            audit("orchestrator", "EVENT_NOT_PUBLISHED", eventId + ": " + describe(e));
+        }
     }
 
     // ---------------------------------------------------------------- signal / query

@@ -1,6 +1,7 @@
 package com.aidlc.worker.workflow;
 
 import com.aidlc.worker.activity.Failures;
+import io.temporal.activity.ActivityCancellationType;
 import io.temporal.activity.ActivityOptions;
 import io.temporal.common.RetryOptions;
 import java.time.Duration;
@@ -14,8 +15,17 @@ final class ActivityPolicies {
     private ActivityPolicies() {
     }
 
+    /**
+     * Activity không heartbeat thì không nhận được yêu cầu hủy: hủy job chỉ cần workflow thôi chờ (activity tự chạy
+     * xong, kết quả bỏ đi). {@code ABANDON} làm đúng vậy mà không gửi RequestCancelActivityTask; với {@code TRY_CANCEL},
+     * yêu cầu hủy đến đúng lúc activity vừa xong làm test server từ chối workflow task (ACTIVITY_UNKNOWN) và workflow kẹt
+     * (D-M6.8). PUBLISH có heartbeat nên giữ TRY_CANCEL. M7: agent thật heartbeat thì AGENT chuyển lại TRY_CANCEL.
+     */
+    private static final ActivityCancellationType NO_HEARTBEAT = ActivityCancellationType.ABANDON;
+
     /** Đọc graph, giai đoạn 0 (clone repo để quét), ghi audit/trạng thái. */
     static final ActivityOptions ORCHESTRATOR = ActivityOptions.newBuilder()
+            .setCancellationType(NO_HEARTBEAT)
             .setStartToCloseTimeout(Duration.ofMinutes(5))
             .setRetryOptions(RetryOptions.newBuilder()
                     .setInitialInterval(Duration.ofSeconds(1))
@@ -28,6 +38,7 @@ final class ActivityPolicies {
 
     /** Construction: LOCK, commit/push (clone repo), Cổng G, FIX, PR, signoff, Jira. */
     static final ActivityOptions CONSTRUCTION = ActivityOptions.newBuilder()
+            .setCancellationType(NO_HEARTBEAT)
             .setStartToCloseTimeout(Duration.ofMinutes(10))
             .setRetryOptions(RetryOptions.newBuilder()
                     .setInitialInterval(Duration.ofSeconds(2))
@@ -40,6 +51,7 @@ final class ActivityPolicies {
 
     /** Một bước agent có thể chạy lâu (LLM, sandbox). Lỗi output sai thử lại vài lần rồi dừng job. */
     static final ActivityOptions AGENT = ActivityOptions.newBuilder()
+            .setCancellationType(NO_HEARTBEAT)
             .setStartToCloseTimeout(Duration.ofMinutes(30))
             .setRetryOptions(RetryOptions.newBuilder()
                     .setInitialInterval(Duration.ofSeconds(5))
@@ -62,14 +74,19 @@ final class ActivityPolicies {
                     .build())
             .build();
 
-    /** Publish event: nhanh, thử lại nhiều lần khi broker chưa sẵn sàng. */
+    /**
+     * Publish event: mỗi lần thử ngắn (chờ broker confirm), thử lại tới 1 giờ khi broker chưa sẵn sàng hoặc
+     * consumer chưa khai báo queue. Hết hạn thì workflow ghi audit và chạy tiếp (D-M6.4).
+     */
     static final ActivityOptions EVENTS = ActivityOptions.newBuilder()
+            .setCancellationType(NO_HEARTBEAT)
             .setStartToCloseTimeout(Duration.ofSeconds(30))
+            .setScheduleToCloseTimeout(Duration.ofHours(1))
             .setRetryOptions(RetryOptions.newBuilder()
                     .setInitialInterval(Duration.ofSeconds(1))
                     .setBackoffCoefficient(2)
-                    .setMaximumInterval(Duration.ofSeconds(30))
-                    .setMaximumAttempts(20)
+                    .setMaximumInterval(Duration.ofMinutes(1))
+                    .setDoNotRetry("EVENT_SERIALIZATION")
                     .build())
             .build();
 }
