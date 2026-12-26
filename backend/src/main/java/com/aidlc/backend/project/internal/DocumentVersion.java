@@ -54,6 +54,18 @@ class DocumentVersion {
         this.recordedAt = now;
     }
 
+    String path() {
+        return path;
+    }
+
+    int version() {
+        return version;
+    }
+
+    String objectKey() {
+        return objectKey;
+    }
+
     DocumentView view() {
         return new DocumentView(stepId, unitId, path, version, objectKey, sha256, recordedAt);
     }

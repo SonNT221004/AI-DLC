@@ -64,4 +64,8 @@ interface DocumentVersionRepository extends JpaRepository<DocumentVersion, UUID>
 
     @Query("select count(d) > 0 from DocumentVersion d where d.jobId = :jobId and d.path = :path and d.version = :version")
     boolean exists(UUID jobId, String path, int version);
+
+    /** Các phiên bản của một file, mới nhất trước. */
+    @Query("select d from DocumentVersion d where d.jobId = :jobId and d.path = :path order by d.version desc")
+    List<DocumentVersion> findVersions(UUID jobId, String path);
 }

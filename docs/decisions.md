@@ -311,3 +311,53 @@ Các nguồn: prompt (`Prompt-implement-AIDLC.md`), đề xuất kiến trúc (`
   - Với `TRY_CANCEL`, nếu yêu cầu hủy đến đúng lúc activity vừa xong, test server của Temporal từ chối workflow task (`ACTIVITY_UNKNOWN`) và workflow kẹt. Đây là nguyên nhân thật của lần build treo 23 phút ở M5, xảy ra khi hủy job ngay sau `AWAITING_PR_REVIEW`. Server thật thì thử lại workflow task được.
   - M7: khi agent runtime thật heartbeat, AGENT chuyển lại `TRY_CANCEL` để dừng được agent đang chạy.
   - Workflow cũ đã hủy giữa activity không replay được với cài đặt mới (môi trường dev, D-M5.18).
+
+## M7 – Skills + agent-contracts
+
+- **D-M7.1. Hoãn M7** theo yêu cầu: chưa xây phần liên quan tới agent. Hệ thống vẫn chạy end-to-end bằng `StubAgentRunner` (D-M5.16). Khi làm lại, phần còn thiếu gồm:
+  - `skills/README.md`, 11 `roles/*/SKILL.md`, 18 `steps/*/SKILL.md` cùng các schema (traceability, version-lock, bdd-qa-report, ...), và test graph ↔ SKILL.md ↔ schema;
+  - `SandboxClient`, `LlmGatewayClient`, `McpToolRegistry`, cùng một `AgentRunner` thật thay bean stub;
+  - activity AGENT heartbeat rồi chuyển lại `TRY_CANCEL` (D-M6.8).
+
+  M9 sẽ ghi trong README chỗ thay `StubAgentRunner`.
+
+## M8 – Gateway + pre-signed URL
+
+- **D-M8.1. Gateway xác thực JWT ở biên.** Verify RS256 bằng JWKS của backend (`/api/auth/jwks.json`, có cache), kiểm tra `iss = aidlc` và `exp`.
+  - Thiếu token, sai chữ ký, hết hạn hoặc sai issuer → gateway trả 401 JSON (`WWW-Authenticate: Bearer`); request không tới backend.
+  - Gateway vẫn chuyển nguyên header `Authorization`: backend verify lại và tự kiểm tra quyền theo org (defense in depth). Gateway không biết gì về org hay role.
+  - `public-paths` của gateway phải khớp `SecurityConfig.PUBLIC_PATHS` của backend.
+  - Stateless: không session, không request cache, không CSRF (API dùng bearer token, không cookie).
+- **D-M8.2. Webhook GitHub đi qua gateway không cần JWT.** Route riêng `/api/webhooks/**`. Body được chuyển nguyên từng byte, backend verify HMAC `X-Hub-Signature-256` (D-M2). Route này có rate limit riêng theo IP.
+- **D-M8.3. Rate limit bằng `RequestRateLimiter` + Redis** (token bucket). Ba route; mức đặt qua env:
+
+  | Route | Khóa | Mặc định (replenish/s, burst) |
+  |---|---|---|
+  | `/api/auth/token`, `/api/signup` | IP | 1, 10 |
+  | `/api/webhooks/**` | IP | 10, 50 |
+  | `/api/**` | `sub` của JWT, không có thì IP | 20, 40 |
+
+  - IP lấy từ kết nối TCP, không tin `X-Forwarded-For`. Đặt sau load balancer thì cấu hình `server.forward-headers-strategy`.
+  - Vượt mức → 429 kèm header `X-RateLimit-*`.
+  - **Redis lỗi thì cho qua (fail-open)**, theo hành vi mặc định của `RedisRateLimiter`: mất rate limit tạm thời còn hơn sập toàn bộ API. Health check Redis của gateway tắt vì lý do này.
+- **D-M8.4. `X-Request-Id`.** WebFilter chạy trước security. Id client gửi được giữ nếu hợp lệ (`[A-Za-z0-9._:-]{1,128}`), không thì gateway sinh UUID. Id được chuyển tới backend và trả trong mọi response, kể cả 401/429.
+- **D-M8.5. CORS xử lý ở gateway.** Origin cho phép lấy từ `AIDLC_CORS_ORIGINS` (mặc định `http://localhost:3000`). Preflight `OPTIONS` không cần token và không tới backend; origin lạ → 403. Không dùng credentials. Header được expose: `X-Request-Id`, `Content-Disposition`, `X-Document-Version`, `X-RateLimit-*`.
+- **D-M8.6. Pre-signed URL do backend tạo, không phải gateway.** Chỉ backend biết job thuộc org nào. `GET /api/orgs/{org}/jobs/{job}/documents/link?path&version` hoạt động như sau:
+  - kiểm tra quyền như mọi API của job;
+  - object key lấy từ `document_version` trong DB, không bao giờ từ client, nên không đọc được key ngoài job;
+  - không có `version` thì lấy bản mới nhất;
+  - trả `{url, direct, expiresAt}`. URL là pre-signed GET của S3, hạn `aidlc.jobs.document-link-ttl` (mặc định 5 phút), kèm `Content-Disposition: attachment` tên `requirements-v2.md`.
+
+  Trình duyệt tải thẳng từ S3, không đi qua gateway hay backend.
+- **D-M8.7. Chữ ký pre-signed gắn với host, nên ký theo `S3_PUBLIC_ENDPOINT`.** Backend gọi S3 bằng host nội bộ (`http://s3:8333`) nhưng ký URL theo host trình duyệt truy cập được (compose: `http://localhost:8333`). Rỗng thì dùng `endpoint`. Ký URL không cần gọi mạng.
+- **D-M8.8. Kho không hỗ trợ pre-sign** (filesystem, bộ nhớ: dev và test) thì link trả `direct=false`, URL là `GET .../documents/content?path&version` của backend (cần token). Endpoint `content` cũng dùng được trực tiếp; nó trả `X-Document-Version` và content-type theo đuôi file. Backend compose chuyển sang `AIDLC_STORAGE_BACKEND=s3` để đọc cùng bucket với worker.
+- **D-M8.9. Kiểm thử:**
+  - `GatewayIT`: gateway thật, backend giả bằng WireMock phục vụ JWKS từ khóa RSA của test, Redis thật qua Testcontainers. Phủ: token hợp lệ được chuyển tiếp; 4 loại token sai → 401 và backend không nhận request; public path, webhook (body nguyên vẹn); 429 theo user và theo IP; mỗi user một bucket; CORS; request id.
+  - `ObjectStoreTest`: pre-signed URL trên SeaweedFS thật, tải được không cần credential, sửa key → 403.
+  - `DocumentDownloadIT`: link fallback, chọn version, org khác → 404.
+  - `scripts/smoke-m8.sh`: chạy cả luồng trên compose.
+- **D-M8.10. Khóa JWT tạm (dev) dùng `kid` mới mỗi lần backend khởi động** (`aidlc-1-<8 hex>`). Gateway cache JWKS theo `kid`:
+  - trước đây `kid` không đổi nên sau khi backend restart, token mới ký bằng khóa mới vẫn bị gateway từ chối, vì gateway giữ public key cũ (smoke-m6 phát hiện);
+  - nay gặp `kid` lạ thì gateway tải lại JWKS (test `rotatedKeyWithNewKidIsPickedUpFromJwks`).
+
+  Production đặt khóa qua `AIDLC_JWT_PRIVATE_KEY`/`AIDLC_JWT_PUBLIC_KEY`. Khi xoay khóa phải đổi `AIDLC_JWT_KEY_ID`.

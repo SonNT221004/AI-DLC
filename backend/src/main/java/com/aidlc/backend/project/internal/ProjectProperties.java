@@ -16,7 +16,7 @@ record ProjectProperties(Temporal temporal, GitHub github, Jobs jobs) {
     ProjectProperties {
         temporal = temporal == null ? new Temporal(null, null, null) : temporal;
         github = github == null ? new GitHub(null) : github;
-        jobs = jobs == null ? new Jobs(true, null, null) : jobs;
+        jobs = jobs == null ? new Jobs(true, null, null, null) : jobs;
     }
 
     /**
@@ -40,12 +40,14 @@ record ProjectProperties(Temporal temporal, GitHub github, Jobs jobs) {
      * @param syncEnabled   bật job đồng bộ định kỳ
      * @param syncInterval  chu kỳ đồng bộ
      * @param sseTimeout    thời gian giữ một kết nối SSE
+     * @param documentLinkTtl hạn của link tải tài liệu (pre-signed URL)
      */
-    record Jobs(Boolean syncEnabled, Duration syncInterval, Duration sseTimeout) {
+    record Jobs(Boolean syncEnabled, Duration syncInterval, Duration sseTimeout, Duration documentLinkTtl) {
         Jobs {
             syncEnabled = syncEnabled == null || syncEnabled;
             syncInterval = syncInterval == null ? Duration.ofSeconds(10) : syncInterval;
             sseTimeout = sseTimeout == null ? Duration.ofMinutes(30) : sseTimeout;
+            documentLinkTtl = documentLinkTtl == null ? Duration.ofMinutes(5) : documentLinkTtl;
         }
     }
 }

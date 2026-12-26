@@ -1,6 +1,7 @@
 package com.aidlc.backend.userorg.internal;
 
 import com.aidlc.backend.platform.security.JwtClaims;
+import com.aidlc.backend.platform.security.JwtKeys;
 import com.aidlc.backend.platform.security.JwtProperties;
 import com.aidlc.backend.platform.security.Role;
 import java.time.Clock;
@@ -22,11 +23,13 @@ class TokenService {
 
     private final JwtEncoder encoder;
     private final JwtProperties props;
+    private final JwtKeys keys;
     private final Clock clock;
 
-    TokenService(JwtEncoder encoder, JwtProperties props, Clock clock) {
+    TokenService(JwtEncoder encoder, JwtProperties props, JwtKeys keys, Clock clock) {
         this.encoder = encoder;
         this.props = props;
+        this.keys = keys;
         this.clock = clock;
     }
 
@@ -42,7 +45,7 @@ class TokenService {
                 .claim(JwtClaims.ROLE, role.name())
                 .claim(JwtClaims.EMAIL, email)
                 .build();
-        JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256).keyId(props.keyId()).build();
+        JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256).keyId(keys.keyId()).build();
         String token = encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
         return new IssuedToken(token, exp);
     }

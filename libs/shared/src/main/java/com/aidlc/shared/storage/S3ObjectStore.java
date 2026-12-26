@@ -1,9 +1,17 @@
 package com.aidlc.shared.storage;
 
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.BucketAlreadyExistsException;
 import software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException;
@@ -18,10 +26,42 @@ public class S3ObjectStore implements ObjectStore {
 
     private final S3Client s3;
     private final String bucket;
+    private final S3Presigner presigner;
 
     public S3ObjectStore(S3Client s3, String bucket) {
+        this(s3, bucket, null);
+    }
+
+    /** {@code presigner} ký URL theo endpoint public; null = không phát hành pre-signed URL. */
+    public S3ObjectStore(S3Client s3, String bucket, S3Presigner presigner) {
         this.s3 = s3;
         this.bucket = bucket;
+        this.presigner = presigner;
+    }
+
+    @Override
+    public Optional<URI> presignGet(String key, Duration ttl, String downloadName) {
+        ObjectStore.checkKey(key);
+        if (presigner == null) {
+            return Optional.empty();
+        }
+        GetObjectRequest.Builder get = GetObjectRequest.builder().bucket(bucket).key(key);
+        if (downloadName != null && !downloadName.isBlank()) {
+            get.responseContentDisposition(contentDisposition(downloadName));
+        }
+        var request = GetObjectPresignRequest.builder().signatureDuration(ttl).getObjectRequest(get.build()).build();
+        try {
+            return Optional.of(presigner.presignGetObject(request).url().toURI());
+        } catch (URISyntaxException e) {
+            throw new IllegalStateException("invalid presigned URL for " + key, e);
+        }
+    }
+
+    /** {@code attachment} với tên ASCII (fallback) và tên UTF-8 theo RFC 5987. */
+    static String contentDisposition(String name) {
+        String ascii = name.replaceAll("[^A-Za-z0-9._-]", "_");
+        String encoded = URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20");
+        return "attachment; filename=\"" + ascii + "\"; filename*=UTF-8''" + encoded;
     }
 
     /** Tạo bucket nếu chưa có (gọi khi khởi động; nhiều app cùng gọi không sao). */

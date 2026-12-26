@@ -1,5 +1,7 @@
 package com.aidlc.shared.storage;
 
+import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,6 +20,16 @@ public interface ObjectStore {
 
     /** Các key bắt đầu bằng {@code prefix}, sắp theo thứ tự chữ cái. */
     List<String> list(String prefix);
+
+    /**
+     * URL tải trực tiếp {@code key} không cần đăng nhập, hết hạn sau {@code ttl}; {@code downloadName} là tên file
+     * gợi ý cho trình duyệt (Content-Disposition). Kho không hỗ trợ (file, bộ nhớ) trả rỗng: khi đó backend tự
+     * stream nội dung. Không kiểm tra key có tồn tại.
+     */
+    default Optional<URI> presignGet(String key, Duration ttl, String downloadName) {
+        checkKey(key);
+        return Optional.empty();
+    }
 
     /** Kiểm tra key hợp lệ; trả lại key. */
     static String checkKey(String key) {

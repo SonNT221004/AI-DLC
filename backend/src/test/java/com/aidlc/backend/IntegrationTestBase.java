@@ -31,6 +31,7 @@ import org.testcontainers.containers.RabbitMQContainer;
  */
 @SpringBootTest(properties = {
         "aidlc.secrets.backend=memory",
+        "aidlc.storage.backend=memory",
         "aidlc.scheduling.enabled=false",
         "aidlc.jobs.sync-enabled=false",
         "aidlc.connections.mode=fake",

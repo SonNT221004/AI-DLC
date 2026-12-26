@@ -37,9 +37,11 @@ public class JwtKeys {
             throw new IllegalStateException("aidlc.jwt.private-key and aidlc.jwt.public-key must be set together");
         }
         if (!hasPrivate) {
-            log.warn("aidlc.jwt keys not configured: generating an ephemeral RSA key pair. "
-                    + "Tokens become invalid on restart and are not shared between instances.");
-            return generate(props.keyId());
+            // kid riêng cho mỗi lần khởi động: gateway cache JWKS theo kid, gặp kid lạ thì tải lại JWKS.
+            String kid = props.keyId() + "-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+            log.warn("aidlc.jwt keys not configured: generating an ephemeral RSA key pair (kid {}). "
+                    + "Tokens become invalid on restart and are not shared between instances.", kid);
+            return generate(kid);
         }
         try {
             KeyFactory kf = KeyFactory.getInstance("RSA");
@@ -49,6 +51,11 @@ public class JwtKeys {
         } catch (Exception e) {
             throw new IllegalStateException("invalid aidlc.jwt key PEM", e);
         }
+    }
+
+    /** kid ghi vào header JWT và JWKS. Xoay khóa thì đổi kid để bên verify tải lại JWKS. */
+    public String keyId() {
+        return keyId;
     }
 
     public static JwtKeys generate(String keyId) {
