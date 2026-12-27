@@ -3,6 +3,7 @@ package com.aidlc.worker.config;
 import com.aidlc.agent.AgentRunner;
 import com.aidlc.agent.FailureInjection;
 import com.aidlc.agent.StubAgentRunner;
+import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -24,8 +25,25 @@ public class AgentRunnerConfig {
     @ConditionalOnMissingBean(AgentRunner.class)
     AgentRunner stubAgentRunner(WorkerProperties props) {
         var plan = FailureInjection.parseList(props.stubFailurePlan());
-        log.warn("AgentRunner: StubAgentRunner ({} unit(s), {} injected failure(s)); no real agent runtime",
-                props.stubUnitCount(), plan.size());
-        return new StubAgentRunner(props.stubUnitCount(), plan);
+        log.warn("AgentRunner: StubAgentRunner ({} unit(s), {} injected failure(s), delay {}); no real agent runtime",
+                props.stubUnitCount(), plan.size(), props.stubStepDelay());
+        StubAgentRunner stub = new StubAgentRunner(props.stubUnitCount(), plan);
+        return delayed(stub, props.stubStepDelay());
+    }
+
+    /** Giả lập agent chạy lâu: chờ trước khi chạy bước (activity vẫn heartbeat, D-M9.3). */
+    static AgentRunner delayed(AgentRunner runner, Duration delay) {
+        if (delay.isZero()) {
+            return runner;
+        }
+        return (request, workspace) -> {
+            try {
+                Thread.sleep(delay.toMillis());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("interrupted", e);
+            }
+            return runner.run(request, workspace);
+        };
     }
 }

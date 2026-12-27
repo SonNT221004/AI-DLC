@@ -28,6 +28,17 @@ import org.springframework.context.event.EventListener;
 @EnableConfigurationProperties(WorkerProperties.class)
 public class TemporalWorkerConfig {
 
+    /** Interceptor dùng chung cho mọi worker (kể cả test harness): heartbeat tự động (D-M9.3). */
+    static final AutoHeartbeatInterceptor HEARTBEATS = new AutoHeartbeatInterceptor();
+
+    public static io.temporal.worker.WorkerFactoryOptions.Builder factoryOptionsBuilder() {
+        return io.temporal.worker.WorkerFactoryOptions.newBuilder().setWorkerInterceptors(HEARTBEATS);
+    }
+
+    static io.temporal.worker.WorkerFactoryOptions factoryOptions() {
+        return factoryOptionsBuilder().build();
+    }
+
     private static final Logger log = LoggerFactory.getLogger(TemporalWorkerConfig.class);
 
     /** Đăng ký mọi workflow/activity của AIDLC lên một worker. Dùng chung cho app và test. */
@@ -59,7 +70,7 @@ public class TemporalWorkerConfig {
         @Bean(destroyMethod = "shutdown")
         WorkerFactory workerFactory(WorkflowClient client, OrchestratorActivities orchestrator, AgentActivities agents,
                 PublishActivities publisher, EventActivities events, ConstructionActivities construction) {
-            WorkerFactory factory = WorkerFactory.newInstance(client);
+            WorkerFactory factory = WorkerFactory.newInstance(client, factoryOptions());
             register(factory.newWorker(AidlcJobWorkflow.TASK_QUEUE), orchestrator, agents, publisher, events, construction);
             return factory;
         }

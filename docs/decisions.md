@@ -361,3 +361,32 @@ Các nguồn: prompt (`Prompt-implement-AIDLC.md`), đề xuất kiến trúc (`
   - nay gặp `kid` lạ thì gateway tải lại JWKS (test `rotatedKeyWithNewKidIsPickedUpFromJwks`).
 
   Production đặt khóa qua `AIDLC_JWT_PRIVATE_KEY`/`AIDLC_JWT_PUBLIC_KEY`. Khi xoay khóa phải đổi `AIDLC_JWT_KEY_ID`.
+
+## M9 – Realtime + e2e + README
+
+- **D-M9.1. SSE `/jobs/{id}/events` gộp ba nguồn:**
+  - `JobChanged` sau commit (duyệt, webhook, đồng bộ);
+  - event nghiệp vụ từ RabbitMQ;
+  - poll Temporal mỗi `aidlc.jobs.sse-poll-interval` (2 giây), chỉ cho job đang có người xem. Lý do: tiến độ từng unit và Cổng G chỉ có trong query, không phải lúc nào cũng làm đổi DB.
+
+  Cách gửi:
+  - event `job` mang `JobView` đầy đủ kèm `live`. View giống lần trước thì không gửi lại.
+  - Mỗi job chỉ một luồng gửi tại một thời điểm, nên view cũ không đến sau view mới.
+  - Có `id` tăng dần và `retry: 3000`. Kết nối lại chỉ cần ảnh chụp đầu tiên, không dùng `Last-Event-ID`. Event nghiệp vụ bị lỡ vẫn có trong notification.
+  - Comment `:keepalive` mỗi 15 giây, để proxy không cắt kết nối và để phát hiện client đã đi.
+  - Job kết thúc thì gửi `end` rồi đóng stream. Kết nối vào job đã kết thúc thì nhận ảnh chụp + `end` ngay.
+  - Xác thực bằng header `Authorization`. Không nhận token qua query string, để token không vào access log. Web app dùng `fetch` để đọc stream.
+- **D-M9.2. Fan-out SSE giữa nhiều instance backend:** `aidlc.jobs.sse-fanout=local|redis` (compose: `redis`).
+  - Tín hiệu (`jobId`, event nếu có) đi qua Redis pub/sub kênh `aidlc:sse:jobs`. Mọi instance, kể cả instance gửi, nhận tín hiệu rồi tự đọc DB và gửi cho client của mình.
+  - Redis lỗi thì client vẫn cập nhật qua poll. Health check Redis của backend tắt, vì Redis không bắt buộc.
+- **D-M9.3. Heartbeat tự động cho activity** (`AutoHeartbeatInterceptor`, gắn vào mọi worker, kể cả test harness): heartbeat mỗi 5 giây trong lúc activity chạy. ORCHESTRATOR, CONSTRUCTION và AGENT có `HeartbeatTimeout` 30 giây.
+  - Lý do: `kill-worker-test` cho thấy, không có heartbeat thì activity đang chạy dở lúc worker chết phải chờ hết `StartToCloseTimeout` (tới 30 phút với bước agent) mới được giao lại. Nay chờ khoảng 30 giây.
+  - Kiểu hủy vẫn là `ABANDON` (D-M6.8).
+- **D-M9.4. Dev endpoint GitHub fake trên worker** (`/dev/fake-github/...`, chỉ khi `AIDLC_INTEGRATIONS_MODE=fake`): merge, request changes (có cờ đổi thiết kế), đóng PR, xem webhook đã giao, xem tag.
+  - Đặt ở worker vì GitHub fake sống trong process worker.
+  - GitHub fake giao webhook có HMAC **qua gateway**, như GitHub thật, nên `e2e.sh` kiểm tra cả đường webhook → signal `reviewResult`.
+  - Thêm `AIDLC_STUB_STEP_DELAY` để giả lập agent chạy lâu cho `kill-worker-test.sh`.
+- **D-M9.5. Job chỉ kết thúc khi workflow đã đóng.** Query có thể báo `COMPLETED` trước khi workflow chạy xong các activity cuối (publish event). Trước đây backend kết thúc job ngay từ query, nên mất `releaseTag` của `JobResult` (lỗi `e2e.sh` phát hiện).
+  - Nay trạng thái từ query chỉ cập nhật `state`. `endedAt` (và event SSE `end`) chỉ có khi đọc được `JobResult`.
+  - `GET job` thấy trạng thái cuối thì đọc luôn `JobResult`.
+- **D-M9.6. `e2e.sh` và `kill-worker-test.sh` tạo lại container worker** với biến của stub (`AIDLC_STUB_FAILURE_PLAN`, `AIDLC_STUB_STEP_DELAY`), rồi trả worker về cấu hình mặc định khi xong (`KEEP_WORKER=1` để giữ). Lỗi cố ý áp cho mọi job trong lúc script chạy; đây là môi trường dev.

@@ -30,7 +30,7 @@ class StubConstructionOutputsTest {
     final JobFiles files = new JobFiles(new InMemoryObjectStore());
     final JobInput job = new JobInput("job-1", "p", "o", 1, "u", "Shop sách", null, null, null, "S", "P", null);
     final ConstructionActivitiesImpl construction = new ConstructionActivitiesImpl(
-            new WorkerProperties(false, null, Path.of("build/tmp"), 1, null, null), files, null);
+            new WorkerProperties(false, null, Path.of("build/tmp"), 1, null, null, null), files, null);
 
     Map<String, ArtifactRef> run(AgentActivitiesImpl agents, Map<String, ArtifactRef> ws, String stepId, String unit,
             Map<String, Object> facts, int revision) {

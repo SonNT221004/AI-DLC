@@ -122,6 +122,10 @@ class JobService {
                 em.refresh(job, LockModeType.PESSIMISTIC_WRITE);
                 if (job.isActive()) {
                     recorder.apply(job, live);
+                    if (live.state().isTerminal()) {
+                        // Workflow đã đóng thì ghi kết quả cuối (release tag...) và kết thúc job ngay.
+                        workflows.closedResult(jobId.toString()).ifPresent(r -> recorder.apply(job, r));
+                    }
                 }
             }
         }

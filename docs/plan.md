@@ -34,8 +34,8 @@ Mỗi mốc: `./gradlew build` xanh, dừng lại để người dùng verify, c
 | M5 | Temporal: Construction 3.1–3.6, LOCK, Cổng G, FIX, BLOCKED, PR + review; workflow con mỗi unit; `stage-graph.json` phần Construction; stub sinh output Construction + `failurePlan` | xong |
 | M6 | RabbitMQ phía worker: activity publish event (publisher confirms, `messageId = eventId`), test e2e worker → notification. Phía consumer đã làm ở M2 (D-M2.10) | xong |
 | M7 | `skills/` (11 role, 18 step SKILL.md, schema); SandboxClient / LlmGatewayClient / McpToolRegistry. `StubAgentRunner` và `failurePlan` đã có từ M5 (D-M5.16) | hoãn (D-M7.1) |
-| M8 | Gateway: JWT, rate limit Redis, pre-signed URL | xong, chờ verify |
-| M9 | Realtime SSE, `scripts/e2e.sh`, kill-worker test, README | |
+| M8 | Gateway: JWT, rate limit Redis, pre-signed URL | xong |
+| M9 | Realtime SSE, `scripts/e2e.sh`, kill-worker test, README | xong, chờ verify |
 
 ## Giả định
 

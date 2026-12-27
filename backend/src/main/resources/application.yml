@@ -29,6 +29,10 @@ spring:
         # Lỗi xử lý → dead-letter sang queue retry thay vì requeue ngay (tránh vòng lặp nóng).
         default-requeue-rejected: false
         prefetch: 10
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
   mvc:
     async:
       request-timeout: -1    # SSE: thời gian giữ kết nối do SseEmitter quyết định
@@ -67,6 +71,11 @@ aidlc:
     sync-interval: PT10S
     # Hạn của link tải tài liệu (pre-signed URL S3).
     document-link-ttl: ${AIDLC_DOCUMENT_LINK_TTL:PT5M}
+    # SSE: job đang có người xem thì query Temporal mỗi chu kỳ này; comment giữ kết nối mỗi sse-heartbeat.
+    sse-poll-interval: ${AIDLC_SSE_POLL_INTERVAL:PT2S}
+    sse-heartbeat: ${AIDLC_SSE_HEARTBEAT:PT15S}
+    # local: một instance; redis: pub/sub giữa nhiều instance backend.
+    sse-fanout: ${AIDLC_SSE_FANOUT:local}
   notification:
     retry-delay: PT5S
     max-retries: 5
@@ -87,3 +96,7 @@ management:
     web:
       exposure:
         include: health,info
+  health:
+    # Redis chỉ dùng cho fan-out SSE (không bắt buộc): không để nó làm backend unhealthy.
+    redis:
+      enabled: false

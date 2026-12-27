@@ -23,9 +23,16 @@ final class ActivityPolicies {
      */
     private static final ActivityCancellationType NO_HEARTBEAT = ActivityCancellationType.ABANDON;
 
+    /**
+     * Worker mất giữa activity thì sau thời gian này Temporal giao lại activity (heartbeat tự động,
+     * {@code AutoHeartbeatInterceptor}, D-M9.3) thay vì chờ hết StartToClose.
+     */
+    static final Duration WORKER_LOSS = Duration.ofSeconds(30);
+
     /** Đọc graph, giai đoạn 0 (clone repo để quét), ghi audit/trạng thái. */
     static final ActivityOptions ORCHESTRATOR = ActivityOptions.newBuilder()
             .setCancellationType(NO_HEARTBEAT)
+            .setHeartbeatTimeout(WORKER_LOSS)
             .setStartToCloseTimeout(Duration.ofMinutes(5))
             .setRetryOptions(RetryOptions.newBuilder()
                     .setInitialInterval(Duration.ofSeconds(1))
@@ -39,6 +46,7 @@ final class ActivityPolicies {
     /** Construction: LOCK, commit/push (clone repo), Cổng G, FIX, PR, signoff, Jira. */
     static final ActivityOptions CONSTRUCTION = ActivityOptions.newBuilder()
             .setCancellationType(NO_HEARTBEAT)
+            .setHeartbeatTimeout(WORKER_LOSS)
             .setStartToCloseTimeout(Duration.ofMinutes(10))
             .setRetryOptions(RetryOptions.newBuilder()
                     .setInitialInterval(Duration.ofSeconds(2))
@@ -52,6 +60,7 @@ final class ActivityPolicies {
     /** Một bước agent có thể chạy lâu (LLM, sandbox). Lỗi output sai thử lại vài lần rồi dừng job. */
     static final ActivityOptions AGENT = ActivityOptions.newBuilder()
             .setCancellationType(NO_HEARTBEAT)
+            .setHeartbeatTimeout(WORKER_LOSS)
             .setStartToCloseTimeout(Duration.ofMinutes(30))
             .setRetryOptions(RetryOptions.newBuilder()
                     .setInitialInterval(Duration.ofSeconds(5))

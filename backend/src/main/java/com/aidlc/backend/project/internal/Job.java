@@ -90,7 +90,7 @@ class Job {
      * Job đã kết thúc không đổi nữa.
      */
     boolean sync(JobState newState, JobPhase newPhase, String step, int revision, String links, String failure,
-            String tag, Instant now) {
+            String tag, Instant now, boolean closed) {
         lastSyncedAt = now;
         if (endedAt != null) {
             return false;
@@ -106,8 +106,12 @@ class Job {
         failureReason = failure;
         releaseTag = tag;
         if (newState.isTerminal()) {
-            endedAt = now;
             currentStep = null;
+            // Chỉ kết thúc job khi workflow đã đóng (JobResult có release tag, lý do cuối). Query có thể báo
+            // trạng thái cuối trước khi workflow chạy xong các activity cuối (D-M9.5).
+            if (closed) {
+                endedAt = now;
+            }
         }
         return changed;
     }

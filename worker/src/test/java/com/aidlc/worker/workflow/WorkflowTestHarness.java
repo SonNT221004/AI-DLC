@@ -45,7 +45,7 @@ final class WorkflowTestHarness implements AutoCloseable {
      * Không cache workflow (không sticky queue): mỗi workflow task replay lại từ history, nên mọi test đều kiểm tra
      * tính tất định (kể cả sau {@link #restartWorker}, D-M6.7).
      */
-    static final io.temporal.worker.WorkerFactoryOptions FACTORY_OPTIONS = io.temporal.worker.WorkerFactoryOptions.newBuilder()
+    static final io.temporal.worker.WorkerFactoryOptions FACTORY_OPTIONS = com.aidlc.worker.config.TemporalWorkerConfig.factoryOptionsBuilder()
             .setWorkflowCacheSize(0)
             .build();
 
@@ -66,7 +66,7 @@ final class WorkflowTestHarness implements AutoCloseable {
         this.runner = runner;
         this.integrations = new IntegrationClients(new IntegrationsProperties("fake", null, null, null,
                 new IntegrationsProperties.Fake(dir.resolve("fake-github"), null, null, null, null)), null, null, WebhookSink.NONE);
-        this.props = new WorkerProperties(true, null, dir.resolve("work"), 2, null, null);
+        this.props = new WorkerProperties(true, null, dir.resolve("work"), 2, null, null, null);
         register(env.getWorkerFactory());
         env.start();
     }

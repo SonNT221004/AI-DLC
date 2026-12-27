@@ -16,7 +16,7 @@ record ProjectProperties(Temporal temporal, GitHub github, Jobs jobs) {
     ProjectProperties {
         temporal = temporal == null ? new Temporal(null, null, null) : temporal;
         github = github == null ? new GitHub(null) : github;
-        jobs = jobs == null ? new Jobs(true, null, null, null) : jobs;
+        jobs = jobs == null ? new Jobs(true, null, null, null, null, null, null) : jobs;
     }
 
     /**
@@ -41,13 +41,20 @@ record ProjectProperties(Temporal temporal, GitHub github, Jobs jobs) {
      * @param syncInterval  chu kỳ đồng bộ
      * @param sseTimeout    thời gian giữ một kết nối SSE
      * @param documentLinkTtl hạn của link tải tài liệu (pre-signed URL)
+     * @param ssePollInterval khi job có người xem qua SSE: chu kỳ query trạng thái live từ Temporal
+     * @param sseHeartbeat  chu kỳ gửi comment giữ kết nối SSE (proxy không cắt kết nối im lặng)
+     * @param sseFanout     {@code local} (một instance) hoặc {@code redis} (pub/sub giữa các instance backend)
      */
-    record Jobs(Boolean syncEnabled, Duration syncInterval, Duration sseTimeout, Duration documentLinkTtl) {
+    record Jobs(Boolean syncEnabled, Duration syncInterval, Duration sseTimeout, Duration documentLinkTtl,
+            Duration ssePollInterval, Duration sseHeartbeat, String sseFanout) {
         Jobs {
             syncEnabled = syncEnabled == null || syncEnabled;
             syncInterval = syncInterval == null ? Duration.ofSeconds(10) : syncInterval;
             sseTimeout = sseTimeout == null ? Duration.ofMinutes(30) : sseTimeout;
             documentLinkTtl = documentLinkTtl == null ? Duration.ofMinutes(5) : documentLinkTtl;
+            ssePollInterval = ssePollInterval == null ? Duration.ofSeconds(2) : ssePollInterval;
+            sseHeartbeat = sseHeartbeat == null ? Duration.ofSeconds(15) : sseHeartbeat;
+            sseFanout = sseFanout == null || sseFanout.isBlank() ? "local" : sseFanout.trim().toLowerCase(java.util.Locale.ROOT);
         }
     }
 }

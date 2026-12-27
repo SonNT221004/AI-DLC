@@ -49,17 +49,27 @@ class JobStatusSynchronizer {
     }
 
     void sync(UUID jobId) {
+        sync(jobId, s -> { });
+    }
+
+    /**
+     * Đồng bộ một job. {@code onLive} nhận trạng thái live (nếu query được) trước khi ghi DB, để SSE gửi kèm
+     * trạng thái chi tiết khi event {@link JobChanged} đến sau commit.
+     */
+    Optional<JobStatus> sync(UUID jobId, java.util.function.Consumer<JobStatus> onLive) {
         String id = jobId.toString();
         Optional<JobStatus> status = workflows.queryStatus(id);
+        status.ifPresent(onLive);
         Optional<JobResult> result = status.isPresent() && !status.get().state().isTerminal()
                 ? Optional.empty()
                 : workflows.closedResult(id);
         if (status.isEmpty() && result.isEmpty()) {
-            return;
+            return status;
         }
         tx.executeWithoutResult(t -> jobs.lockById(jobId).filter(Job::isActive).ifPresent(job -> {
             status.ifPresent(s -> recorder.apply(job, s));
             result.ifPresent(r -> recorder.apply(job, r));
         }));
+        return status;
     }
 }
