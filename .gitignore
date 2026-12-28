@@ -12,3 +12,9 @@ infra/data/
 # SecretStore local (dev): file token đã mã hóa + khóa dev
 .secrets/
 .storage/
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/
